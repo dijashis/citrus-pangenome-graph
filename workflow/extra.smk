@@ -4,6 +4,9 @@
 #   2. Salmon on the concatenated parental transcriptomes, on every real RNA-seq group
 #   3. sensitivity of the locus table to the shared-sequence threshold (min_shared 0.20 and 0.50)
 #   4. copy-number check: is the multi-copy deficit an artefact of the CITMAJ annotation?
+#   5-6. Salmon on the six transcriptomes; status of each locus
+#   7. simulated mandarin x finger lime hybrid from two genomes absent from the graph (M1), when
+#      inputs/external/mandarin.fa and inputs/external/fingerlime.fa are present
 #
 # From the project folder:
 #   snakemake -s workflow/extra.smk --profile workflow/profiles/slurm --config samples=config/samples_with_sim.tsv --rerun-triggers mtime -n
@@ -16,18 +19,34 @@ SIM = {"genomes": "CITMAJ,CITAS", "ref": "CITMAJ+CITAS", "group": "SIM_pummelo_x
 SIM_DIR = "results_wf/extra/simulation"
 SIM_RUNS = [f"SIM_r{i + 1}" for i in range(SIM["reps"])]
 
+# 7. simulated hybrid of two accessions ABSENT from the graph (review point M1): CITRE and CITAS genes
+# are lifted (Liftoff) onto a mandarin and a finger lime genome that are not in the graph, the
+# transcripts are extracted from these genomes under their CITRE / CITAS names, and reads are drawn
+# from them. The truth per locus therefore uses the existing locus table. Enabled only when both
+# genome FASTA files (uncompressed) are present; paths can be changed with --config external_sim=...
+SIMX = {"genomes": "CITRE,CITAS", "ref": "CITRE+CITAS", "group": "SIMX_mandarin_x_fingerlime",
+        "reps": 3, "pairs": 2_000_000, "seed": 1,
+        "mandarin": "inputs/external/mandarin.fa", "fingerlime": "inputs/external/fingerlime.fa"}
+SIMX.update(config.get("external_sim", {}))
+SIMX_SRC = {"CITRE": SIMX["mandarin"], "CITAS": SIMX["fingerlime"]}  # source annotation -> target genome
+SIMX_ON = all(os.path.exists(f) for f in SIMX_SRC.values())
+SIMX_DIR = "results_wf/extra/sim_external"
+SIMX_RUNS = [f"SIMX_r{i + 1}" for i in range(SIMX["reps"])] if SIMX_ON else []
+
 # samples table with the simulated runs (needed before the main Snakefile reads the samples).
 # Every SLURM job parses this file again: write only if the content changed, and atomically
 # (temporary file + rename), so that a job never reads a half-written table.
 with open("config/samples.tsv") as fh:
     lines = [l for l in fh]
 header = next(l for l in lines if not l.startswith("#")).rstrip("\n").split("\t")
-text = "".join(l for l in lines if not any(l.startswith(r + "\t") for r in SIM_RUNS))
-for r in SIM_RUNS:
-    row = {k: "" for k in header}
-    row.update(run=r, project="SIM", group=SIM["group"], role="simulated_pummelo_x_fingerlime",
-               fastq_1=f"{SIM_DIR}/reads/{r}_1.fq.gz", fastq_2=f"{SIM_DIR}/reads/{r}_2.fq.gz")
-    text += "\t".join(row[k] for k in header) + "\n"
+text = "".join(l for l in lines if not any(l.startswith(r + "\t") for r in SIM_RUNS + SIMX_RUNS))
+for runs_, group, role, d in ((SIM_RUNS, SIM["group"], "simulated_pummelo_x_fingerlime", SIM_DIR),
+                              (SIMX_RUNS, SIMX["group"], "simulated_mandarin_x_fingerlime_external", SIMX_DIR)):
+    for r in runs_:
+        row = {k: "" for k in header}
+        row.update(run=r, project="SIM", group=group, role=role,
+                   fastq_1=f"{d}/reads/{r}_1.fq.gz", fastq_2=f"{d}/reads/{r}_2.fq.gz")
+        text += "\t".join(row[k] for k in header) + "\n"
 target = "config/samples_with_sim.tsv"
 if not os.path.exists(target) or open(target).read() != text:
     tmp = f"{target}.{os.getpid()}.tmp"
@@ -37,14 +56,16 @@ if not os.path.exists(target) or open(target).read() != text:
 
 include: "Snakefile"
 
-missing = [r for r in SIM_RUNS if r not in SAM]
+missing = [r for r in SIM_RUNS + SIMX_RUNS if r not in SAM]
 if missing:
     raise ValueError("simulated runs not in the samples table: run with --config samples=config/samples_with_sim.tsv")
 
 REFS[SIM["group"]] = [SIM["ref"]]
+if SIMX_ON:
+    REFS[SIMX["group"]] = [SIMX["ref"]]
 EXTRA = f"{OUT}/extra"
 THRESHOLDS = ["0.20", "0.50"]
-REAL = [p for p in PROJECTS if p != SIM["group"]]
+REAL = [p for p in PROJECTS if not p.startswith("SIM")]
 OG = f"{OUT}/orthology/orthofinder"  # OrthoFinder output folder (searched for Orthogroups.tsv)
 GFFS = " ".join(f"{g}={GEN[g]['gff']}" for g in GENOMES)
 SIX = "+".join(GENOMES)  # Salmon on the transcriptomes of all six genomes, as the graph
@@ -58,6 +79,7 @@ rule extra_all:
         copies=f"{EXTRA}/copy_number_check.txt",
         six=f"{EXTRA}/salmon_six/genome_share_salmon6_vs_graph.tsv",
         status=f"{EXTRA}/locus_status/locus_status.tsv",
+        external=[f"{SIMX_DIR}/accuracy/accuracy_external.tsv", f"{SIMX_DIR}/liftoff/liftoff_summary.tsv"] if SIMX_ON else [],
 
 
 # ---------------------------------------------------------------- 1. simulation
@@ -284,4 +306,90 @@ rule locus_status:
         python3 {PY}/locus_status.py --g2l {input.g2l} --g2l-graph $(dirname {input.g2l})/gene_to_locus_graph.tsv \\
             --orthogroups $og --counts $(dirname $og)/Orthogroups.GeneCount.tsv --out {output} {GFFS} \\
             > $(dirname {output})/locus_status_summary.txt
+        """
+
+
+# ---------------------------------------------------------------- 7. simulation from parents absent from the graph
+# Liftoff: environment module of the cluster (modules: liftoff in config.yaml, default below);
+# another command can be given with --config liftoff="singularity exec ... liftoff"
+LIFTOFF = config.get("liftoff", "liftoff")
+LIFTOFF_MODULES = M.get("liftoff", ["bioinfo-ifb", "liftoff/1.6.3"])
+
+
+rule liftoff:
+    input: target=lambda w: SIMX_SRC[w.g], ref=lambda w: GEN[w.g]["fasta"], gff=lambda w: GEN[w.g]["gff"]
+    output: gff=f"{SIMX_DIR}/liftoff/{{g}}/lifted.gff3", unmapped=f"{SIMX_DIR}/liftoff/{{g}}/unmapped_features.txt"
+    wildcard_constraints: g="CITRE|CITAS"
+    threads: 8
+    resources: mem_mb=64000, runtime=720
+    envmodules: *LIFTOFF_MODULES
+    shell:
+        """
+        d=$(dirname {output.gff})
+        gff={input.gff}
+        case $gff in *.gz) zcat $gff > $d/source.gff3; gff=$d/source.gff3;; esac
+        {LIFTOFF} -g $gff -o {output.gff} -u {output.unmapped} -dir $d/intermediate -p {threads} \
+            -a 0.9 -s 0.9 -exclude_partial {input.target} {input.ref} > $d/liftoff.log 2>&1
+        """
+
+
+rule lifted_transcripts:
+    # transcripts of the lifted genes, cut from the external genome, renamed as in the pantranscriptome
+    input: gff=rules.liftoff.output.gff, target=lambda w: SIMX_SRC[w.g], info=rules.vg_rna.output.info
+    output: f"{SIMX_DIR}/liftoff/{{g}}/transcripts.fa"
+    wildcard_constraints: g="CITRE|CITAS"
+    envmodules: *M["gffread"]
+    shell:
+        """
+        gffread -w $(dirname {output})/raw.fa -g {input.target} {input.gff}
+        python3 {PY}/lifted_transcripts.py --fasta $(dirname {output})/raw.fa --info {input.info} \
+            --genome {wildcards.g} --out {output}
+        """
+
+
+rule liftoff_summary:
+    input: lifted=expand(rules.liftoff.output.gff, g=list(SIMX_SRC)), fa=expand(rules.lifted_transcripts.output, g=list(SIMX_SRC)),
+           done=f"{OUT}/orthology/orthofinder.done"
+    output: f"{SIMX_DIR}/liftoff/liftoff_summary.tsv"
+    params: src=" ".join(f"{g}={GEN[g]['gff']}" for g in SIMX_SRC),
+            tgt=" ".join(f"{g}={f}" for g, f in SIMX_SRC.items())
+    shell:
+        """
+        og=$(find {OG} -path "*Orthogroups/Orthogroups.tsv" | head -1)
+        python3 {PY}/liftoff_summary.py --source {params.src} --target {params.tgt} --dir {SIMX_DIR}/liftoff \
+            --orthogroups $og --counts $(dirname $og)/Orthogroups.GeneCount.tsv --out {output}
+        """
+
+
+rule simulate_reads_external:
+    input: fa=expand(rules.lifted_transcripts.output, g=list(SIMX_SRC)), info=rules.vg_rna.output.info
+    output: reads=[f"{SIMX_DIR}/reads/{r}_{i}.fq.gz" for r in SIMX_RUNS for i in (1, 2)],
+            truth=f"{SIMX_DIR}/reads/truth.tsv"
+    resources: mem_mb=16000, runtime=240
+    shell:
+        """
+        cat {input.fa} > $(dirname {output.truth})/transcripts.fa
+        python3 {PY}/simulate_reads.py --fasta $(dirname {output.truth})/transcripts.fa --info {input.info} \
+            --genomes {SIMX[genomes]} --prefix SIMX --reps {SIMX[reps]} --pairs {SIMX[pairs]} --seed {SIMX[seed]} \
+            --out $(dirname {output.truth})
+        """
+
+
+rule eval_simulation_external:
+    input:
+        truth=rules.simulate_reads_external.output.truth, pan=rules.vg_rna.output.info,
+        g2l=rules.locus_table.output.g2l, info=rules.locus_table.output.info,
+        graph=f"{OUT}/matrices/{SIMX['group']}/graph_locus_counts.tsv",
+        linear=f"{OUT}/matrices/{SIMX['group']}/linear_{SIMX['ref']}_gene_counts.tsv",
+        salmon=f"{EXTRA}/salmon_parents/matrices/{SIMX['group']}/salmon_{SIMX['ref']}_gene_counts.tsv",
+        salmon6=f"{EXTRA}/salmon_parents/matrices/{SIMX['group']}/salmon_{SIX}_gene_counts.tsv",
+    output: f"{SIMX_DIR}/accuracy/accuracy_external.tsv"
+    resources: mem_mb=16000, runtime=60
+    shell:
+        """
+        og=$(find {OG} -path "*Orthogroups/Orthogroups.tsv" | head -1)
+        python3 {PY}/eval_simulation.py --truth {input.truth} --pan-info {input.pan} --g2l {input.g2l} \
+            --info {input.info} --graph {input.graph} --linear {input.linear} --salmon {input.salmon} --salmon6 {input.salmon6} \
+            --orthogroups $og --counts $(dirname $og)/Orthogroups.GeneCount.tsv --out $(dirname {output}) {GFFS}
+        cp $(dirname {output})/accuracy.tsv {output}
         """

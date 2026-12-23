@@ -160,3 +160,7 @@ MIT (see `LICENSE`).
 ### Extra analyses for the review
 
 `workflow/extra.smk` also runs Salmon on the transcripts of all six genomes, on the simulated hybrid and on the public runs (`results_wf/extra/salmon_six/genome_share_salmon6_vs_graph.tsv`). It also writes the status of each cross-genome locus (`results_wf/extra/locus_status/locus_status.tsv`): simple 1:1, joined 1:1, several genes, gene family (one gene per genome or one genome), one genome without orthogroup, other. On the simulation, `accuracy.tsv` adds the accuracy per replicate, on raw counts and by expression level.
+
+### Second simulated hybrid (accessions absent from the graph)
+
+Put the clementine v1.0 genome (GCA_000493195.1) at `inputs/external/mandarin.fa` and *C. australasica* 'Rainbow' haplotype 1 (GWH GWHDUEL00000000) at `inputs/external/fingerlime.fa`, uncompressed. `workflow/extra.smk` then lifts the CITRE and CITAS genes onto them (Liftoff 1.6.3), simulates a mandarin x finger lime hybrid and writes `results_wf/extra/sim_external/accuracy/accuracy_external.tsv` and the Liftoff summaries (transfer per chromosome and copy class, divergence of the lifted genes).
