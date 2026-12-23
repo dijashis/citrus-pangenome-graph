@@ -34,7 +34,7 @@ STEPS = [
 INPUTS = {2: "EuGene annotations\n6 × GFF3", 3: "OrthoFinder\northogroups", 4: "39 RNA-seq runs\n8 groups"}
 FILES = {
     1: ["Graphs (GFA, GBZ)", "Alignment (HAL)", "Variants (VCF)"],
-    2: ["Annotations (GFF3)", "GBWT + indexes"],
+    2: ["Annotations (GFF3)", "Spliced graph (PG)\n+ GBWT, TSV"],
     3: ["gene_to_locus.tsv", "Gene classes, GO"],
     4: ["Locus × sample\nmatrices"],
     5: ["Per-run QC\n(Table S1)"],
