@@ -1,0 +1,594 @@
+# Citrus pangenome graph (Minigraph-Cactus), its checks, the pantranscriptome and the RNA-seq validation.
+#   snakemake --profile workflow/profiles/slurm -n # dry run
+#   snakemake --profile workflow/profiles/slurm    # on the cluster
+# Run from the project folder. Inputs: config/config.yaml, genomes.tsv, samples.tsv.
+import csv, os
+
+configfile: "config/config.yaml"
+OUT = config["outdir"]
+NAME = config["name"]
+VG = config["vg"]
+PY = os.path.join(workflow.basedir, "scripts")
+M = config["modules"]
+
+
+def read_tsv(path):
+    with open(path) as fh:
+        return [r for r in csv.DictReader((l for l in fh if not l.startswith("#")), delimiter="\t")]
+
+
+GEN = {r["code"]: r for r in read_tsv(config["genomes"])}
+SAM = {r["run"]: r for r in read_tsv(config["samples"])}
+
+
+def runs(p):
+    return [r for r, s in SAM.items() if (s.get("group") or s["project"]) == p]
+
+
+def runs_first(p):
+    return runs(p)[0]
+
+
+GENOMES = list(GEN)
+# group = unit of comparison (column "group" of samples.tsv, default: the project)
+for r in SAM.values():
+    r["group"] = r.get("group") or r["project"]
+PROJECTS = sorted({r["group"] for r in SAM.values()})
+REFS = {p: config["linear_refs"].get(p) or config["linear_refs"].get(SAM[runs_first(p)]["project"], []) for p in PROJECTS}
+PAN = f"{OUT}/pantranscriptome/{NAME}"
+IDX = f"{OUT}/pantranscriptome/mpmap_index/{NAME}"
+REF = GENOMES[0]  # graph reference
+OTHERS = GENOMES[1:]
+MC = f"{OUT}/graph/minigraph_cactus/{NAME}"  # prefix of the Minigraph-Cactus outputs
+GRAPH = {"full_gfa": f"{MC}.full.gfa.gz", "clip_gfa": f"{MC}.gfa.gz", "full_gbz": f"{MC}.full.gbz",
+         "full_hal": f"{MC}.full.hal"}
+
+
+def paired(run):
+    return SAM[run].get("fastq_2", "") != ""
+
+
+def fastq(run):
+    return [SAM[run]["fastq_1"]] + ([SAM[run]["fastq_2"]] if paired(run) else [])
+
+
+def salmon_reads(run):
+    """Salmon input: the first libtype_reads reads of each FASTQ (-1/-2 paired, -r single)."""
+    n = 4 * config["libtype_reads"]
+    fq = [f"<(zcat {f} | head -n {n})" for f in fastq(run)]
+    return f"-1 {fq[0]} -2 {fq[1]}" if paired(run) else f"-r {fq[0]}"
+
+
+def rpvg_single_end(run):
+    """rpvg options for a single-end run: -s and the fragment length (mean, sd), "MISSING" if not in config."""
+    if paired(run):
+        return ""
+    if "se_fragment_mean" not in config:
+        return "MISSING"
+    return f"-s -m {config['se_fragment_mean']} -d {config['se_fragment_sd']}"
+
+
+wildcard_constraints:
+    genome="|".join(GENOMES),
+    run="|".join(SAM),
+    project="|".join(PROJECTS),
+    ref="[A-Za-z0-9+]+",
+
+
+rule all:
+    input:
+        f"{OUT}/graph/stats/graph_stats.tsv",
+        f"{OUT}/graph/stats/genome_retention.tsv",
+        f"{OUT}/graph/stats/node_sharing.tsv",
+        f"{OUT}/graph/stats/node_sharing_clip.tsv",
+        f"{OUT}/loci/locus_orthology_summary.tsv",
+        f"{OUT}/graph/unaligned/unaligned_vs_aligned.tsv",
+        f"{OUT}/graph/minimap2/minimap2_vs_graph.tsv",
+        f"{OUT}/summary/comparisons.tsv",
+        f"{OUT}/summary/genome_share.tsv",
+        f"{OUT}/summary/mapping.tsv",
+        f"{OUT}/loci/locus_summary.tsv",
+        f"{OUT}/orthology/busco_summary.tsv",
+        f"{OUT}/orthology/orthofinder.done",
+        f"{OUT}/graph/qc/cactus_accounting.tsv",
+        f"{OUT}/graph/qc/unaligned_by_stretch.txt",
+        f"{OUT}/graph/qc/halStats_coverage.txt",
+        f"{OUT}/graph/qc/chrom_assignment.tsv",
+        f"{OUT}/graph/qc/busco_alignment.txt",
+        f"{OUT}/graph/qc/vcf_summary.txt",
+
+
+# ---------------------------------------------------------------- pangenome graph (chain A)
+rule seqfile:
+    input: [GEN[g]["fasta"] for g in GENOMES]
+    output: f"{OUT}/graph/minigraph_cactus/seqfile.txt"
+    run:
+        # order of the seqfile = order in which minigraph adds the genomes (part of the method):
+        # config graph.order, else the order of genomes.tsv
+        with open(output[0], "w") as fh:
+            for g in config["graph"].get("order") or GENOMES:
+                fh.write(f"{g}\t{os.path.abspath(GEN[g]['fasta'])}\n")
+
+
+rule minigraph_cactus:
+    # FULL graph (no clipping) for the pantranscriptome, CLIP graph and HAL for the statistics
+    input: rules.seqfile.output
+    output: full_gfa=f"{OUT}/graph/minigraph_cactus/{NAME}.full.gfa.gz",
+            clip_gfa=f"{OUT}/graph/minigraph_cactus/{NAME}.gfa.gz",
+            full_gbz=f"{OUT}/graph/minigraph_cactus/{NAME}.full.gbz",
+            full_hal=f"{OUT}/graph/minigraph_cactus/{NAME}.full.hal"
+    threads: 25
+    resources: mem_mb=300000, runtime=2880
+    shell:
+        """
+        d=$(dirname {output.full_gfa}); w={config[graph][cactus_workdir]}/{NAME}
+        rm -rf $w; mkdir -p $w/work
+        {config[cactus]} cactus-pangenome $w/jobstore {input} --outDir $d --outName {NAME} --reference {REF} \
+            --workDir $w/work {config[graph][cactus_options]} {config[graph][output_options]} --binariesMode local
+        rm -rf $w
+        """
+
+
+rule graph_stats:
+    # nodes, edges, length of FULL and CLIP; sequence of each genome kept in each graph
+    input: full=GRAPH["full_gfa"], clip=GRAPH["clip_gfa"], fa=[GEN[g]["fasta"] for g in GENOMES]
+    output: stats=f"{OUT}/graph/stats/graph_stats.tsv", ret=f"{OUT}/graph/stats/genome_retention.tsv",
+            chrom=f"{OUT}/graph/stats/chromosome_retention.tsv"
+    params: fa=" ".join(f"{g}={GEN[g]['fasta']}" for g in GENOMES)
+    resources: mem_mb=64000, runtime=480
+    shell:
+        "python3 {PY}/graph_stats.py --full {input.full} --clip {input.clip} --stats {output.stats} "
+        "--retention {output.ret} --chromosomes {output.chrom} {params.fa}"
+
+
+rule node_sharing:
+    # nodes and bases of the FULL graph present in all genomes (core), several (dispensable) or one (private),
+    # and the growth curve (same definitions as Panacus, one genome = one haplotype here)
+    input: GRAPH["full_gfa"]
+    output: f"{OUT}/graph/stats/node_sharing.tsv", f"{OUT}/graph/stats/growth_curve.tsv"
+    params: genomes=" ".join(GENOMES)
+    resources: mem_mb=128000, runtime=720
+    shell: "python3 {PY}/node_sharing.py --gfa {input} --genomes {params.genomes} --out $(dirname {output[0]})"
+
+
+rule node_sharing_clip:
+    # same on the CLIP graph: the one to compare with Kuster et al. 2026, who used a clipped graph
+    input: GRAPH["clip_gfa"]
+    output: f"{OUT}/graph/stats/node_sharing_clip.tsv", f"{OUT}/graph/stats/growth_curve_clip.tsv"
+    params: genomes=" ".join(GENOMES)
+    resources: mem_mb=128000, runtime=720
+    shell: "python3 {PY}/node_sharing.py --gfa {input} --genomes {params.genomes} --suffix _clip --out $(dirname {output[0]})"
+
+
+rule repeatmasker_reference:
+    input: GEN[REF]["fasta"]
+    output: f"{OUT}/graph/te/{REF}.TE.bed"
+    threads: 20
+    resources: mem_mb=64000, runtime=2880
+    envmodules: *M["repeatmasker"]
+    shell:
+        """
+        d=$(dirname {output}); cp {input} $d/{REF}.fa
+        RepeatMasker -lib {config[te_library]} -s -pa {threads} -cutoff 250 -poly -gff -a -gccalc -xsmall -dir $d $d/{REF}.fa
+        rm $d/{REF}.fa
+        awk 'NR > 3 {{print $5"\\t"$6-1"\\t"$7"\\t"$10"\\t"$11}}' $d/{REF}.fa.out | sort -k1,1 -k2,2n > {output}
+        """
+
+
+rule unaligned_reference:
+    # regions of the reference with no other genome aligned (HAL depth), TE and gene content
+    input: hal=GRAPH["full_hal"], te=rules.repeatmasker_reference.output, gff=GEN[REF]["gff"]
+    output: f"{OUT}/graph/unaligned/unaligned_vs_aligned.tsv", f"{OUT}/graph/unaligned/{REF}.depth_step10.wig"
+    params: others=",".join(OTHERS)
+    resources: mem_mb=64000, runtime=720
+    shell:
+        """
+        {config[cactus]} /home/cactus/bin/halAlignmentDepth {input.hal} {REF} --targetGenomes {params.others} \
+            --step 10 --outWiggle {output[1]}
+        python3 {PY}/unaligned_te.py --wig {output[1]} --te {input.te} --gff {input.gff} --out $(dirname {output[0]})
+        """
+
+
+# ---------------------------------------------------------------- checks of the graph
+rule cactus_accounting:
+    # input bases absent from the graphs, by reason, and Cactus warnings
+    input: GRAPH["full_gfa"]
+    output: f"{OUT}/graph/qc/cactus_accounting.tsv"
+    shell:
+        """
+        cp {MC}.stats/clipped-by-genome.tsv {output}
+        cp {MC}.stats/clipped-by-reference-contig.tsv $(dirname {output})/cactus_clipped_by_reference_contig.tsv
+        if [ -s {MC}.WARNING ]; then cp {MC}.WARNING $(dirname {output})/cactus_WARNING.txt; fi
+        """
+
+
+rule unaligned_by_stretch:
+    # unaligned reference counted per base and in stretches >= 1, 5, 10 (Cactus refgaps), 50 kb
+    input: wig=rules.unaligned_reference.output[1], gfa=GRAPH["full_gfa"]
+    output: f"{OUT}/graph/qc/unaligned_by_stretch.txt"
+    shell: "python3 {PY}/unaligned_runs.py {input.wig} 10 {MC}.stats/refgaps.bed.gz > {output}"
+
+
+rule hal_coverage:
+    # bases of the reference covered by each other genome (halStats)
+    input: GRAPH["full_hal"]
+    output: f"{OUT}/graph/qc/halStats_coverage.txt"
+    resources: mem_mb=32000, runtime=240
+    shell: "{config[cactus]} /home/cactus/bin/halStats --coverage {REF} {input} > {output}"
+
+
+rule chrom_assignment:
+    # reference chromosome in which each chromosome of the other genomes was placed
+    input: GRAPH["full_gfa"]
+    output: f"{OUT}/graph/qc/chrom_assignment.tsv"
+    resources: mem_mb=64000, runtime=240
+    shell: "python3 {PY}/chrom_assignment.py {input} {REF} {output} > /dev/null"
+
+
+rule busco_alignment:
+    # conserved (BUSCO) genes of the reference aligned to another genome, vs all genes
+    input: wig=rules.unaligned_reference.output[1], gff=GEN[REF]["gff"],
+           busco=f"{OUT}/orthology/busco/{REF}/short_summary.txt"
+    output: f"{OUT}/graph/qc/busco_alignment.txt"
+    resources: mem_mb=16000, runtime=60
+    shell:
+        """
+        t=$(find $(dirname {input.busco}) -name full_table.tsv | head -1)
+        python3 {PY}/busco_alignment.py {input.wig} 10 {input.gff} $t > {output}
+        """
+
+
+rule vcf_summary:
+    # SNPs, indels and structural variants of the VCF (CLIP graph, vcfbub) and of the raw VCF
+    input: GRAPH["full_gfa"]
+    output: f"{OUT}/graph/qc/vcf_summary.txt"
+    resources: mem_mb=8000, runtime=240
+    shell:
+        """
+        for v in {MC}.vcf.gz {MC}.raw.vcf.gz; do echo "== $(basename $v)"; python3 {PY}/vcf_summary.py $v; done > {output}
+        """
+
+
+rule minimap2_on_reference:
+    input: ref=GEN[REF]["fasta"], fa=lambda w: GEN[w.genome]["fasta"]
+    output: f"{OUT}/graph/minimap2/{{genome}}.on_{REF}.paf.gz"
+    threads: 16
+    resources: mem_mb=64000, runtime=720
+    envmodules: *M["minimap2"]
+    shell: "minimap2 -x asm20 -c -t {threads} --secondary=no {input.ref} {input.fa} | gzip > {output}"
+
+
+rule minimap2_vs_graph:
+    # reference covered by >= 1 genome with minimap2 vs aligned in the graph, and TE content
+    input: paf=expand(rules.minimap2_on_reference.output, genome=OTHERS), ref=GEN[REF]["fasta"],
+           wig=rules.unaligned_reference.output[1], te=rules.repeatmasker_reference.output
+    output: f"{OUT}/graph/minimap2/minimap2_vs_graph.tsv"
+    resources: mem_mb=32000, runtime=240
+    shell: "python3 {PY}/minimap2_vs_graph.py --ref {input.ref} --wig {input.wig} --te {input.te} --out {output} {input.paf}"
+
+
+# ---------------------------------------------------------------- pantranscriptome
+rule gbz_paths:
+    input: GRAPH["full_gbz"]
+    output: f"{OUT}/pantranscriptome/gbz_paths.tsv"
+    shell: "{VG} paths -M -x {input} > {output}"
+
+
+rule gff_for_vg:
+    # exons on the chromosomes of the graph, renamed sample#0#chrom (PanSN)
+    input: gff=lambda w: GEN[w.genome]["gff"], paths=rules.gbz_paths.output
+    output: f"{OUT}/pantranscriptome/gff_vg/{{genome}}.gff3"
+    shell:
+        """
+        awk -v s={wildcards.genome} 'NR > 1 && $3 == s {{print $5}}' {input.paths} | sort -u > {output}.loci
+        zcat -f {input.gff} | awk -F'\\t' -v OFS='\\t' -v s={wildcards.genome} -v keep={output}.loci '
+            BEGIN {{while ((getline l < keep) > 0) k[l] = 1}}
+            !/^#/ && $3 == "exon" && ($1 in k) {{$1 = s"#0#"$1; print}}' > {output}
+        rm {output}.loci
+        test -s {output}
+        """
+
+
+rule vg_rna:
+    input:
+        gbz=GRAPH["full_gbz"],
+        gff=expand(f"{OUT}/pantranscriptome/gff_vg/{{genome}}.gff3", genome=GENOMES),
+    output:
+        pg=f"{PAN}.pg", gbwt=f"{PAN}.gbwt", fa=f"{PAN}.fa", info=f"{PAN}.tsv",
+    params: tx=lambda w, input: " ".join(f"--transcripts {g}" for g in input.gff)
+    threads: 25
+    resources: mem_mb=300000, runtime=2880
+    shell:
+        """
+        # transcript ids become path names in the pantranscriptome: they must differ between genomes
+        for f in {input.gff}; do grep -o 'Parent=[^;]*' $f | sort -u; done | sort | uniq -d > {output.info}.dup
+        if [ -s {output.info}.dup ]; then echo "ERROR: transcript ids shared by several genomes, see {output.info}.dup" >&2; exit 1; fi
+        rm {output.info}.dup
+        {VG} rna --threads {threads} --use-hap-ref --remove-non-gene --gbz-format --transcript-tag Parent \
+            {params.tx} --write-gbwt {output.gbwt} --write-fasta {output.fa} --write-info {output.info} \
+            --gbwt-bidirectional {input.gbz} > {output.pg}
+        """
+
+
+rule mpmap_index:
+    input: pg=rules.vg_rna.output.pg, gbwt=rules.vg_rna.output.gbwt
+    output: xg=f"{IDX}.xg", dist=f"{IDX}.dist", gcsa=f"{IDX}.gcsa", ri=f"{PAN}.gbwt.ri"
+    threads: 25
+    resources: mem_mb=300000, runtime=2880
+    shell:
+        """
+        tmp=$(dirname {output.xg})/tmp; mkdir -p $tmp
+        {VG} index -t {threads} -x {output.xg} {input.pg}
+        {VG} index -t {threads} -j {output.dist} {output.xg}
+        {VG} prune -t {threads} {input.pg} > $tmp/pruned.pg
+        {VG} index -t {threads} -b $tmp -g {output.gcsa} $tmp/pruned.pg
+        {VG} gbwt -r {output.ri} {input.gbwt}
+        rm -rf $tmp
+        """
+
+
+# ---------------------------------------------------------------- locus table
+rule locus_table:
+    # genes linked by shared graph sequence (*_graph.tsv), then joined through one-to-one
+    # OrthoFinder orthogroups when the graph did not align their copies (final loci)
+    input:
+        pg=rules.vg_rna.output.pg, gbwt=rules.vg_rna.output.gbwt, info=rules.vg_rna.output.info,
+        gff=[GEN[g]["gff"] for g in GENOMES], og=f"{OUT}/orthology/orthofinder.done",
+    output:
+        g2l=f"{OUT}/loci/gene_to_locus.tsv", info=f"{OUT}/loci/locus_info.tsv",
+        table=f"{OUT}/loci/locus_table.tsv", summary=f"{OUT}/loci/locus_summary.tsv",
+        g2l_graph=f"{OUT}/loci/gene_to_locus_graph.tsv", summary_graph=f"{OUT}/loci/locus_summary_graph.tsv",
+    params: gff=" ".join(f"{g}={GEN[g]['gff']}" for g in GENOMES)
+    resources: mem_mb=64000, runtime=360
+    shell:
+        """
+        d=$(dirname {output.g2l})
+        {VG} paths -x {input.pg} -g {input.gbwt} -A | gzip -c > $d/transcripts.gaf.gz
+        {VG} convert -f {input.pg} | awk -F'\\t' '$1 == "S" {{print $2"\\t"length($3)}}' | gzip -c > $d/node_lengths.tsv.gz
+        og=$(find {OUT}/orthology/orthofinder -path "*Orthogroups/Orthogroups.tsv" | head -1)
+        python3 {PY}/locus_table.py --gaf $d/transcripts.gaf.gz --nodes $d/node_lengths.tsv.gz \
+            --info {input.info} --min-shared {config[min_shared]} --orthogroups $og --out $d {params.gff}
+        """
+
+
+# ---------------------------------------------------------------- library type
+rule salmon_index:
+    input: rules.vg_rna.output.fa
+    output: directory(f"{OUT}/libtype/salmon_index")
+    threads: 8
+    resources: mem_mb=32000, runtime=240
+    envmodules: *M["salmon"]
+    shell: "salmon index -t {input} -i {output} -p {threads}"
+
+
+rule libtype:
+    # Salmon -l A on the first reads: ISR, ISF, IU, SR, SF or U
+    input: idx=rules.salmon_index.output, fq=lambda w: fastq(w.run)
+    output: f"{OUT}/libtype/{{run}}.txt"
+    params: reads=lambda w: salmon_reads(w.run)
+    threads: 8
+    resources: mem_mb=16000, runtime=120
+    envmodules: *M["salmon"]
+    shell:
+        """
+        d={OUT}/libtype/{wildcards.run}
+        salmon quant -i {input.idx} -l A -p {threads} -o $d {params.reads}
+        grep '"expected_format"' $d/lib_format_counts.json | cut -d'"' -f4 > {output}
+        rm -rf $d/quant.sf $d/aux_info
+        """
+
+
+# ---------------------------------------------------------------- graph: mpmap + rpvg
+rule mpmap:
+    input: xg=rules.mpmap_index.output.xg, gcsa=rules.mpmap_index.output.gcsa,
+           dist=rules.mpmap_index.output.dist, fq=lambda w: fastq(w.run)
+    output: temp(f"{OUT}/graph/gamp/{{run}}.gamp")
+    params: f=lambda w, input: " ".join(f"-f {x}" for x in input.fq)
+    threads: 25
+    resources: mem_mb=300000, runtime=2880
+    shell:
+        "{VG} mpmap -n RNA -l short -e low -t {threads} -x {input.xg} -g {input.gcsa} -d {input.dist} "
+        "{params.f} > {output}"
+
+
+rule mpmap_stats:
+    input: rules.mpmap.output
+    output: f"{OUT}/graph/stats/{{run}}.vg_stats.txt"
+    resources: mem_mb=16000, runtime=240
+    shell: "{VG} view -K -G {input} | {VG} stats -a /dev/stdin > {output}"
+
+
+rule rpvg:
+    input: gamp=rules.mpmap.output, xg=rules.mpmap_index.output.xg, ri=rules.mpmap_index.output.ri,
+           gbwt=rules.vg_rna.output.gbwt, info=rules.vg_rna.output.info, lt=rules.libtype.output
+    output: f"{OUT}/graph/rpvg/{{run}}.rpvg_transcripts.txt"
+    # single-end runs: rpvg needs -s and the fragment length (mean, sd), which it cannot estimate
+    # without pairs: give them in config (se_fragment_mean, se_fragment_sd), else the job stops
+    params: se=lambda w: rpvg_single_end(w.run)
+    threads: 25
+    resources: mem_mb=200000, runtime=1440
+    shell:
+        """
+        if [ "{params.se}" = MISSING ]; then
+            echo "ERROR: {wildcards.run} is single-end: set se_fragment_mean and se_fragment_sd in config.yaml" >&2; exit 1
+        fi
+        case $(cat {input.lt}) in ISR|SR) e="-e rf";; ISF|SF) e="-e fr";; *) e="";; esac
+        {config[rpvg]} -t {threads} -g {input.xg} -p {input.gbwt} -f {input.info} -a {input.gamp} $e {params.se} \
+            -o {OUT}/graph/rpvg/{wildcards.run}.rpvg_transcripts --inference-model transcripts \
+            2> {OUT}/graph/rpvg/{wildcards.run}.log
+        """
+
+
+# ---------------------------------------------------------------- linear: STAR + featureCounts
+rule linear_reference:
+    # genomes of the reference in one FASTA/GTF, ids prefixed GENOME__
+    input: fa=lambda w: [GEN[g]["fasta"] for g in w.ref.split("+")],
+           gff=lambda w: [GEN[g]["gff"] for g in w.ref.split("+")]
+    output: fa=f"{OUT}/linear/{{ref}}/reference.fa", gtf=f"{OUT}/linear/{{ref}}/reference.gtf"
+    params: args=lambda w: " ".join(f"{g}={GEN[g]['fasta']},{GEN[g]['gff']}" for g in w.ref.split("+"))
+    shell: "python3 {PY}/linear_reference.py --fasta {output.fa} --gtf {output.gtf} {params.args}"
+
+
+rule star_index:
+    input: rules.linear_reference.output
+    output: directory(f"{OUT}/linear/{{ref}}/star_index")
+    threads: 25
+    resources: mem_mb=120000, runtime=720
+    envmodules: *M["star"]
+    shell:
+        "mkdir -p {output} && "
+        "STAR --runThreadN {threads} --runMode genomeGenerate --genomeDir {output} --outFileNamePrefix {output}/ --genomeFastaFiles {input[0]} "
+        "--sjdbGTFfile {input[1]} --sjdbOverhang {config[sjdb_overhang]} --genomeSAindexNbases 13"
+
+
+rule star_align:
+    input: idx=rules.star_index.output, fq=lambda w: fastq(w.run)
+    output: bam=temp(f"{OUT}/linear/{{ref}}/bam/{{run}}.bam"), log=f"{OUT}/linear/{{ref}}/logs/{{run}}.Log.final.out"
+    threads: 25
+    resources: mem_mb=120000, runtime=720
+    envmodules: *M["star"]
+    shell:
+        """
+        d={OUT}/linear/{wildcards.ref}/bam/{wildcards.run}_star; mkdir -p $d
+        STAR --runThreadN {threads} --genomeDir {input.idx} --readFilesIn {input.fq} --readFilesCommand zcat \
+            --outFileNamePrefix $d/ --outSAMtype BAM Unsorted --outSAMattributes NH HI AS nM --outFilterMultimapNmax 20
+        mv $d/Aligned.out.bam {output.bam}; mv $d/Log.final.out {output.log}; rm -rf $d
+        """
+
+
+rule featurecounts:
+    input: bam=rules.star_align.output.bam, gtf=rules.linear_reference.output.gtf, lt=rules.libtype.output
+    output: f"{OUT}/linear/{{ref}}/counts/{{run}}.txt"
+    # multi-mapping reads counted fractionally (-M --fraction): on a two-parent reference, reads of genes
+    # conserved between the parents map to both copies; rpvg shares such reads too, so both sides compare
+    params: pe=lambda w: "-p --countReadPairs" if paired(w.run) else ""
+    threads: 8
+    resources: mem_mb=16000, runtime=240
+    envmodules: *M["subread"]
+    shell:
+        """
+        case $(cat {input.lt}) in ISR|SR) s=2;; ISF|SF) s=1;; *) s=0;; esac
+        featureCounts -T {threads} {params.pe} -M --fraction -s $s -t exon -g gene_id -a {input.gtf} -o {output} {input.bam}
+        """
+
+
+# ---------------------------------------------------------------- matrices and comparisons
+rule graph_matrix:
+    # rpvg transcripts -> locus x run (copies of all genomes summed) and reads per genome
+    input: rpvg=lambda w: expand(rules.rpvg.output, run=runs(w.project)),
+           g2l=rules.locus_table.output.g2l, info=rules.vg_rna.output.info, gff=[GEN[g]["gff"] for g in GENOMES]
+    output: counts=f"{OUT}/matrices/{{project}}/graph_locus_counts.tsv",
+            tpm=f"{OUT}/matrices/{{project}}/graph_locus_TPM.tsv",
+            share=f"{OUT}/matrices/{{project}}/genome_share.tsv"
+    params: gff=" ".join(f"{g}={GEN[g]['gff']}" for g in GENOMES)
+    resources: mem_mb=32000, runtime=120
+    shell:
+        "python3 {PY}/graph_matrix.py --rpvg {input.rpvg} --g2l {input.g2l} --info {input.info} "
+        "--counts {output.counts} --tpm {output.tpm} --share {output.share} {params.gff}"
+
+
+rule linear_matrix:
+    input: lambda w: expand(rules.featurecounts.output, ref=w.ref, run=runs(w.project))
+    output: f"{OUT}/matrices/{{project}}/linear_{{ref}}_gene_counts.tsv"
+    shell: "python3 {PY}/linear_matrix.py --out {output} {input}"
+
+
+rule compare:
+    input: graph=rules.graph_matrix.output.counts, linear=rules.linear_matrix.output,
+           g2l=rules.locus_table.output.g2l, info=rules.locus_table.output.info
+    output: f"{OUT}/compare/{{project}}/{{ref}}/summary.tsv"
+    resources: mem_mb=16000, runtime=60
+    shell:
+        "python3 {PY}/compare.py --graph {input.graph} --linear {input.linear} --g2l {input.g2l} "
+        "--info {input.info} --parents {wildcards.ref} --min-cpm {config[min_cpm]} --out $(dirname {output})"
+
+
+rule summary:
+    input:
+        cmp=[f"{OUT}/compare/{p}/{r}/summary.tsv" for p in PROJECTS for r in REFS[p]],
+        share=expand(rules.graph_matrix.output.share, project=PROJECTS),
+        vg=expand(rules.mpmap_stats.output, run=list(SAM)),
+        star=[f"{OUT}/linear/{r}/logs/{run}.Log.final.out" for p in PROJECTS for r in REFS[p] for run in runs(p)],
+    output: cmp=f"{OUT}/summary/comparisons.tsv", share=f"{OUT}/summary/genome_share.tsv",
+            mapping=f"{OUT}/summary/mapping.tsv"
+    shell:
+        "python3 {PY}/summarize.py --samples {config[samples]} --outdir $(dirname {output.cmp}) "
+        "--compare {input.cmp} --share {input.share} --vg {input.vg} --star {input.star}"
+
+
+# ---------------------------------------------------------------- orthology
+rule proteome:
+    # one protein (the longest) per gene, ids GENOME|transcript
+    input: fa=lambda w: GEN[w.genome]["fasta"], gff=lambda w: GEN[w.genome]["gff"]
+    output: f"{OUT}/orthology/proteomes/{{genome}}.faa"
+    resources: mem_mb=8000, runtime=60
+    envmodules: *M["gffread"]
+    shell:
+        """
+        t={output}.tmp; grep '>' {input.fa} | sed 's/^>//; s/[[:space:]].*//' > $t.seqs
+        zcat -f {input.gff} | awk -F'\\t' 'NR==FNR {{k[$1]; next}} /^#/ || ($1 in k)' $t.seqs - > $t.gff3
+        gffread $t.gff3 -g {input.fa} -y $t.faa
+        python3 {PY}/longest_protein.py --genome {wildcards.genome} --gff $t.gff3 --faa $t.faa --out {output}
+        rm -f $t.*
+        """
+
+
+rule busco:
+    input: rules.proteome.output
+    output: f"{OUT}/orthology/busco/{{genome}}/short_summary.txt"
+    threads: 8
+    resources: mem_mb=16000, runtime=240
+    envmodules: *M["busco"]
+    shell:
+        """
+        cd $(dirname $(dirname {output}))
+        busco -i $OLDPWD/{input} -m proteins -l $OLDPWD/{config[busco_lineage]} --offline -c {threads} \
+            -o {wildcards.genome} -f
+        cp {wildcards.genome}/short_summary*.txt $OLDPWD/{output}
+        """
+
+
+rule busco_summary:
+    input: expand(rules.busco.output, genome=GENOMES)
+    output: f"{OUT}/orthology/busco_summary.tsv"
+    shell:
+        """
+        echo -e "genome\\tcomplete\\tsingle\\tduplicated\\tfragmented\\tmissing\\tn" > {output}
+        for f in {input}; do g=$(basename $(dirname $f))
+            grep -m1 "C:" $f | tr -d ' \\t' | sed -E "s/C:([0-9.]+%)\\[S:([0-9.]+%),D:([0-9.]+%)\\],F:([0-9.]+%),M:([0-9.]+%),n:([0-9]+).*/$g\\t\\1\\t\\2\\t\\3\\t\\4\\t\\5\\t\\6/" >> {output}
+        done
+        """
+
+
+rule locus_orthology:
+    # graph loci against OrthoFinder orthogroups: are the loci seen in one genome only really
+    # genome-specific, or genes present elsewhere that the graph did not align (unaligned regions)?
+    input:
+        g2l=rules.locus_table.output.g2l_graph, done=f"{OUT}/orthology/orthofinder.done",
+        gff=[GEN[g]["gff"] for g in GENOMES],
+    output:
+        loci=f"{OUT}/loci/locus_orthology.tsv", summary=f"{OUT}/loci/locus_orthology_summary.tsv",
+    params: gff=" ".join(f"{g}={GEN[g]['gff']}" for g in GENOMES)
+    resources: mem_mb=16000, runtime=60
+    shell:
+        """
+        og=$(find {OUT}/orthology/orthofinder -path "*Orthogroups/Orthogroups.tsv" | head -1)
+        python3 {PY}/locus_orthology.py --g2l {input.g2l} --orthogroups $og \
+            --unassigned $(dirname $og)/Orthogroups_UnassignedGenes.tsv \
+            --out-loci {output.loci} --out-summary {output.summary} {params.gff}
+        """
+
+
+rule orthofinder:
+    input: expand(rules.proteome.output, genome=GENOMES)
+    output: f"{OUT}/orthology/orthofinder.done"
+    threads: 20
+    resources: mem_mb=64000, runtime=1440
+    envmodules: *M["orthofinder"]
+    shell:
+        """
+        d={OUT}/orthology; rm -rf $d/orthofinder_input $d/orthofinder; mkdir -p $d/orthofinder_input
+        cp {input} $d/orthofinder_input/
+        orthofinder -f $d/orthofinder_input -o $d/orthofinder -t {threads} -a 4
+        touch {output}
+        """

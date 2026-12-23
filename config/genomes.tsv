@@ -1,0 +1,7 @@
+code	species	fasta	gff	annotation
+CITMAJ	C. maxima Majiayou	inputs/chromosomes_only/CITMAJ.chromosomes.fasta	inputs/gff/CITMAJ.gff3	EuGene 2026 (G. Droc)
+CITRE	C. reticulata	inputs/chromosomes_only/CITRE.chromosomes.fasta	inputs/gff/CITRE.gff3	EuGene 2026 (G. Droc)
+CITME	C. medica	inputs/chromosomes_only/CITME.chromosomes.fasta	inputs/gff/CITME.gff3	EuGene 2026 (G. Droc)
+CITMI	C. micrantha	inputs/chromosomes_only/CITMI.chromosomes.fasta	inputs/gff/CITMI.gff3	EuGene 2026 (G. Droc)
+CITAUS	C. australis	inputs/chromosomes_only/CITAUS.chromosomes.fasta	inputs/gff/CITAUS.gff3	EuGene 2026 (G. Droc)
+CITAS	C. australasica	inputs/chromosomes_only/CITAS.chromosomes.fasta	inputs/gff/CITAS.gff3	EuGene 2026 (G. Droc)

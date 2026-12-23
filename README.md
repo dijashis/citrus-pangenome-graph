@@ -1,0 +1,158 @@
+# Citrus graph pangenome and pantranscriptome
+
+Snakemake workflow and scripts of the data paper *A graph pangenome and pantranscriptome of four
+ancestral Citrus species and two Australian limes* (Diop et al., in preparation).
+
+The workflow builds, from six chromosome-scale assemblies, a Minigraph-Cactus pangenome graph,
+its pantranscriptome and a cross-genome locus table. It checks the graph and validates the
+pantranscriptome on public RNA-seq and on a simulated hybrid, against linear references.
+Every number and table of the paper, and every figure except the drawing of Figure 1a, comes from this
+repository and the files of `config/`.
+
+| Code | Species | Accession | Assembly |
+|---|---|---|---|
+| CITMAJ | *C. maxima* 'Majiayou' (graph reference) | high-citric-acid accession | Lu et al. 2022 |
+| CITRE | *C. reticulata* 'Cleopatra' mandarin | | Droc et al. 2026 |
+| CITME | *C. medica* 'Corsican' citron | | Droc et al. 2026 |
+| CITMI | *C. micrantha* | | Droc et al. 2026 |
+| CITAUS | *C. australis* | | Nakandala et al. 2023 |
+| CITAS | *C. australasica* | SRA 1002 | Hufnagel et al. 2026 |
+
+All six genomes were re-annotated with one EuGene pipeline. Assemblies and annotations are
+available from the [Citrus Genome Hub](https://citrus-genome-hub.southgreen.fr).
+
+## What the workflow does
+
+| Part | Tools | Main outputs (`results_wf/`) |
+|---|---|---|
+| Graph | Minigraph-Cactus 3.3.0, reference CITMAJ: FULL graph (no clipping) and CLIP graph (unaligned stretches > 10 kb removed) | `graph/minigraph_cactus/` (GFA, GBZ, HAL, VCF, Giraffe indexes) |
+| Graph statistics and checks | vg, halStats, Panacus definitions, RepeatMasker, minimap2, Mash | `graph/stats/` |
+| Pantranscriptome | vg rna on the FULL graph, vg mpmap indexes | `pantranscriptome/` |
+| Gene content | BUSCO 5.5.0, OrthoFinder 3.1.0 | `orthology/` |
+| Cross-genome loci | genes sharing >= 30 % of graph bases, joined through one-to-one orthogroups | `loci/` |
+| RNA-seq validation | Salmon (library type), vg mpmap + rpvg (graph), STAR + featureCounts (linear) | `matrices/`, `compare/`, `summary/` |
+| Benchmark (`workflow/extra.smk`) | simulated hybrid, Salmon on parental transcriptomes, locus threshold 20 / 50 %, copy-number checks | `extra/` |
+
+## Repository
+
+| Path | Content |
+|---|---|
+| `workflow/Snakefile` | main workflow |
+| `workflow/extra.smk` | benchmark of the paper (reuses the rules and outputs of the main workflow) |
+| `workflow/scripts/` | scripts called by the rules (`common.py`: shared functions) |
+| `workflow/profiles/slurm/` | SLURM settings of the CIRAD cluster (edit partition and account for another cluster) |
+| `config/config.yaml: cactus_workdir` | scratch folder of the Cactus jobstore on our cluster: set it to a large scratch folder of yours |
+| `config/config.yaml` | graph parameters, tools, thresholds, linear reference of each RNA-seq group, environment modules |
+| `config/genomes.tsv` | one row per genome: code, species, chromosome FASTA, GFF3 (first row = graph reference) |
+| `config/samples.tsv` | one row per RNA-seq run: project, group, role, run, sample title, FASTQ paths |
+| `scripts_paper/` | analyses and figures run after the workflow (gene classes, GO enrichment, figures, run table) |
+
+## Requirements
+
+- Snakemake 9 (tested with 9.4.0) and its SLURM executor plugin
+- Singularity, with the Cactus image `cactus_v3.3.0.sif` in `containers/` (provides vg)
+- rpvg 1.0 (path in `config.yaml`)
+- STAR 2.7.11a, Subread 2.0.6 (featureCounts), Salmon 1.10.3, gffread 0.12.7, samtools, BUSCO 5.5.0
+  and the `embryophyta_odb10` lineage, OrthoFinder 3.1.0, RepeatMasker 4.1.2-p1, minimap2 2.31,
+  loaded as environment modules (names in `config.yaml`)
+- Python 3 with matplotlib, numpy and pandas for `scripts_paper/`
+
+The graph takes about 4 hours (25 cores, 300 GB of memory); the whole workflow about a day.
+
+## Inputs
+
+- **Genomes**: the nine chromosomes of each assembly (FASTA) and its GFF3, paths in `config/genomes.tsv`.
+  The MD5 checksums of the files used for the paper are in `config/genomes.md5`.
+- **RNA-seq**: 39 public paired-end runs of ENA/SRA projects PRJNA796621, PRJNA755969, PRJEB94133,
+  PRJNA1219116 and PRJNA1245434, listed in `config/samples.tsv`. The FASTQ paths there are those of
+  our cluster (`data/rnaseq_validation/<project>/`); `workflow/scripts/download_rnaseq_project.sh`
+  downloads the runs of one ENA project into that layout (see the top of the script for its usage).
+- **Repeats**: the Citrus repeat library of Giraud et al. 2025 (path in `config.yaml`).
+
+## Run
+
+From the project folder (the folder that holds `config/` and `workflow/`):
+
+```bash
+# main workflow
+snakemake --profile workflow/profiles/slurm -n     # dry run
+snakemake --profile workflow/profiles/slurm        # run (inside screen or tmux)
+
+# benchmark of the paper, after the main workflow
+snakemake -s workflow/extra.smk --profile workflow/profiles/slurm \
+  --config samples=config/samples_with_sim.tsv --rerun-triggers mtime
+```
+
+`extra.smk` writes `config/samples_with_sim.tsv` (the runs of `samples.tsv` plus the simulated runs)
+and simulates three replicates of 2 million read pairs of a pummelo x finger lime hybrid with a fixed
+seed, so its results can be reproduced exactly.
+
+## From outputs to the paper
+
+| Paper | File or script |
+|---|---|
+| Table 3 (nodes by number of genomes) | `results_wf/graph/stats/node_sharing*.tsv` |
+| Table 4 (genes, BUSCO) | `results_wf/orthology/busco_summary.tsv` |
+| Table 5 (loci) | `results_wf/loci/locus_summary.tsv`, `locus_summary_graph.tsv` |
+| Table 6 (graph vs linear) | `results_wf/summary/comparisons.tsv` |
+| Table 7 (simulated hybrid) | `results_wf/extra/simulation/accuracy/accuracy.tsv` |
+| Locus threshold 20 / 30 / 50 % | `results_wf/extra/threshold/threshold_summary.tsv` |
+| Loci higher on the linear reference, by copy class and number of genomes (Figure 4 text) | `scripts_paper/multicopy_test.py` (command below) |
+| Copy-number classes of the reference genes (one copy, tandem, dispersed) | `results_wf/extra/copy_number_check.txt` |
+| Why CITMAJ has extra copies (protein length, split genes, dispersed copies) | `workflow/scripts/copy_number_detail.py` (command below) |
+| Loci expressed on one method only, by expression level | `workflow/scripts/missed_loci.py` (command below) |
+| Table S1 (runs) | `scripts_paper/make_rnaseq_qc.py` |
+| Table S2 (Salmon on parental transcriptomes) | `results_wf/extra/salmon_parents/salmon_vs_linear.tsv` |
+| Figure 1a (the six genomes) | drawing, not generated by code |
+| Figure 1b (workflow) | `scripts_paper/make_figure_workflow.py` |
+| Figures 2 and 5 (graph growth, reads per genome) | `scripts_paper/make_graph_figures.py` |
+| Figure 3, Supplementary Figures S1 and S2 (gene classes, GO) | `scripts_paper/gene_classes.py`, `go_enrichment.py`, `make_figures.py` |
+| Figure 4 (graph vs linear) | `scripts_paper/make_figure_scatter.py` |
+| Supplementary Figure S3 (assignment per run) | `scripts_paper/make_rnaseq_qc.py` |
+
+Each script in `scripts_paper/` gives its usage and inputs at the top of the file. The three checks
+that no rule runs, from the project folder after the workflow:
+
+```bash
+OG=$(find results_wf/orthology/orthofinder -path "*Orthogroups/Orthogroups.tsv" | head -1)
+GFF="CITMAJ=inputs/gff/CITMAJ.gff3 CITRE=inputs/gff/CITRE.gff3 CITME=inputs/gff/CITME.gff3 \\
+     CITMI=inputs/gff/CITMI.gff3 CITAUS=inputs/gff/CITAUS.gff3 CITAS=inputs/gff/CITAS.gff3"
+
+# loci higher on the linear reference by copy class and number of genomes (Majiayou)
+python3 scripts_paper/multicopy_test.py results_wf/compare/PRJNA796621/CITMAJ/loci_comparison.tsv \\
+  CITMAJ_genes inputs/gff/CITMAJ.gff3 $OG $(dirname $OG)/Orthogroups.GeneCount.tsv
+
+# extra copies: protein length, split-gene candidates, dispersed copies, for each genome
+python3 workflow/scripts/copy_number_detail.py --orthogroups $OG \\
+  --proteomes results_wf/orthology/orthofinder_input --out results_wf/extra/copy_number_detail.txt $GFF
+
+# loci expressed on one method only, by mean CPM
+python3 workflow/scripts/missed_loci.py \\
+  Majiayou=results_wf/compare/PRJNA796621/CITMAJ/loci_comparison.tsv \\
+  Fingerlime=results_wf/compare/PRJEB94133_father_fingerlime/CITAS/loci_comparison.tsv \\
+  PummeloxFL=results_wf/compare/PRJNA1219116/CITMAJ+CITAS/loci_comparison.tsv
+```
+
+## Updating
+
+- **New annotations**: change the `gff` column of `genomes.tsv` and rerun; the graph is kept, the
+  pantranscriptome, loci, orthology and RNA-seq steps are redone.
+- **New genome**: add a row to `genomes.tsv` and its code to `graph: order` in `config.yaml`; everything is redone.
+- **New RNA-seq**: add rows to `samples.tsv` (column `group` when a project holds several kinds of
+  samples) and the group's reference to `linear_refs` in `config.yaml`.
+
+Rebuilding the graph from the same inputs gives a graph identical to within 0.001 % of its nodes:
+some alignment steps of Cactus run in parallel and are not strictly deterministic.
+
+## Data
+
+The graphs, pantranscriptome, annotations, locus tables, count matrices and variant calls are
+deposited in [repository] under DOI [DOI].
+
+## Citation
+
+If you use this workflow or its data, please cite the data paper (reference to be added on publication).
+
+## License
+
+MIT (see `LICENSE`).

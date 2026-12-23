@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this workflow or its data, please cite it as below (the data paper will be added on publication)."
+title: "Citrus graph pangenome and pantranscriptome: workflow and benchmark"
+type: software
+authors:
+  - family-names: Diop
+    given-names: Khadidiatou
+license: MIT
+repository-code: "https://github.com/dijashis/citrus-pangenome-graph"
+keywords:
+  - Citrus
+  - pangenome graph
+  - pantranscriptome
+  - Minigraph-Cactus
+  - RNA-seq
+  - Snakemake

@@ -1,0 +1,25 @@
+# outputs and large inputs: deposited separately, never in git
+results_wf/
+inputs/
+data/
+containers/
+resources/
+_ancien/
+eugene_backup/
+.snakemake/
+*.log
+*.tar.gz
+config/samples_with_sim.tsv
+config/samples_with_sim.tsv.*
+dryrun.txt
+__pycache__/
+*.pyc
+*.sif
+*.fa
+*.fasta
+*.fq.gz
+*.fastq.gz
+*.bam
+*.gbz
+*.gfa.gz
+*.hal

@@ -1,0 +1,61 @@
+# Citrus pangenome graph, pantranscriptome and RNA-seq validation (data paper).
+# Change genomes.tsv when new annotations or a new genome arrive, then rerun:
+# Snakemake redoes only what depends on the changed files.
+
+name: citrus6                  # prefix of the pantranscriptome files
+outdir: results_wf             # relative to the project folder
+genomes: config/genomes.tsv
+samples: config/samples.tsv
+
+# pangenome graph (Minigraph-Cactus v3.3.0, reference = first genome of genomes.tsv)
+graph:
+  # order in which minigraph adds the genomes (part of the method)
+  order: [CITMAJ, CITMI, CITRE, CITME, CITAUS, CITAS]
+  cactus_options: "--clip 10000 --filter 2 --mgCores 25 --mgMemory 300G --mapCores 25"
+  # FULL graph (pantranscriptome), CLIP graph with VCF and giraffe indexes (short-read mapping)
+  output_options: "--gfa full clip --gbz clip full --xg clip --odgi full --viz full --vcf clip --giraffe clip --haplo clip"
+  # Cactus jobstore and temporary files (scratch: large, deleted at the end)
+  cactus_workdir: /scratch/projects/d_cirad_seapag/mc_workflow
+
+# repeats of the reference genome (RepeatMasker, Giraud et al. 2025)
+te_library: resources/TE_library/Citrus_repeatedSequences_library_v1.fasta
+
+# tools
+cactus: "singularity exec --bind /storage,/scratch containers/cactus_v3.3.0.sif"
+vg: "singularity exec --bind /storage,/scratch containers/cactus_v3.3.0.sif vg"
+rpvg: resources/software/rpvg/rpvg-v1.0_linux/bin/rpvg
+busco_lineage: resources/busco_downloads/lineages/embryophyta_odb10
+
+# genes of two genomes are in the same locus when they share >= this
+# fraction of graph bases (of the shorter gene)
+min_shared: 0.30
+# expressed locus: mean CPM >= this (graph vs linear comparison)
+min_cpm: 1
+# STAR --sjdbOverhang (read length - 1)
+sjdb_overhang: 149
+# reads used by Salmon to detect the library type
+libtype_reads: 2000000
+
+# linear references per comparison group (column "group" of samples.tsv; default: the project),
+# genome codes joined with "+". A project holding several species is split into groups.
+linear_refs:
+  PRJNA796621:                  [CITMAJ]         # pummelo Majiayou (HCA and LCA)
+  PRJNA755969_fingerlime:       [CITAS]          # finger lime (HLB-infected)
+  PRJNA755969_valencia:         [CITRE+CITMAJ]   # Valencia sweet orange = mandarin x pummelo
+  PRJEB94133_mother_Fortune:    [CITRE]          # Fortune mandarin (mother)
+  PRJEB94133_father_fingerlime: [CITAS]          # finger lime (father)
+  PRJEB94133_hybrid:            [CITRE+CITAS]    # Fortune x finger lime hybrid
+  PRJNA1219116:                 [CITMAJ+CITAS]   # pummelo x finger lime hybrids
+  PRJNA1245434:                 [CITRE+CITAUS]   # Marisol clementine x C. australis hybrids
+
+# environment modules of the cluster (check names with: module avail <tool>)
+modules:
+  salmon:      [bioinfo-ifb, salmon/1.10.3]
+  star:        [bioinfo-ifb, star]
+  subread:     [bioinfo-ifb, subread]
+  samtools:    [bioinfo-ifb, samtools]
+  gffread:     [bioinfo-ifb, gffread]
+  busco:       [bioinfo-ifb, busco/5.5.0]
+  orthofinder: [bioinfo-ifb, orthofinder/3.1.0]
+  repeatmasker: [bioinfo-ifb, repeatmasker/4.1.2.p1]
+  minimap2:    [bioinfo-ifb, minimap2/2.31]
