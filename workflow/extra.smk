@@ -47,6 +47,7 @@ THRESHOLDS = ["0.20", "0.50"]
 REAL = [p for p in PROJECTS if p != SIM["group"]]
 OG = f"{OUT}/orthology/orthofinder"  # OrthoFinder output folder (searched for Orthogroups.tsv)
 GFFS = " ".join(f"{g}={GEN[g]['gff']}" for g in GENOMES)
+SIX = "+".join(GENOMES)  # Salmon on the transcriptomes of all six genomes, as the graph
 
 
 rule extra_all:
@@ -55,6 +56,8 @@ rule extra_all:
         salmon=f"{EXTRA}/salmon_parents/salmon_vs_linear.tsv",
         threshold=f"{EXTRA}/threshold/threshold_summary.tsv",
         copies=f"{EXTRA}/copy_number_check.txt",
+        six=f"{EXTRA}/salmon_six/genome_share_salmon6_vs_graph.tsv",
+        status=f"{EXTRA}/locus_status/locus_status.tsv",
 
 
 # ---------------------------------------------------------------- 1. simulation
@@ -75,13 +78,14 @@ rule eval_simulation:
         graph=f"{OUT}/matrices/{SIM['group']}/graph_locus_counts.tsv",
         linear=f"{OUT}/matrices/{SIM['group']}/linear_{SIM['ref']}_gene_counts.tsv",
         salmon=f"{EXTRA}/salmon_parents/matrices/{SIM['group']}/salmon_{SIM['ref']}_gene_counts.tsv",
+        salmon6=f"{EXTRA}/salmon_parents/matrices/{SIM['group']}/salmon_{SIX}_gene_counts.tsv",
     output: f"{EXTRA}/simulation/accuracy/accuracy.tsv"
     resources: mem_mb=16000, runtime=60
     shell:
         """
         og=$(find {OG} -path "*Orthogroups/Orthogroups.tsv" | head -1)
         python3 {PY}/eval_simulation.py --truth {input.truth} --pan-info {input.pan} --g2l {input.g2l} \
-            --info {input.info} --graph {input.graph} --linear {input.linear} --salmon {input.salmon} \
+            --info {input.info} --graph {input.graph} --linear {input.linear} --salmon {input.salmon} --salmon6 {input.salmon6} \
             --orthogroups $og --counts $(dirname $og)/Orthogroups.GeneCount.tsv --out $(dirname {output}) {GFFS}
         """
 
@@ -236,4 +240,48 @@ rule copy_number_check:
         og=$(find {OG} -path "*Orthogroups/Orthogroups.tsv" | head -1)
         python3 {PY}/copy_number_check.py --orthogroups $og --counts $(dirname $og)/Orthogroups.GeneCount.tsv \\
             --busco-dir {OUT}/orthology/busco --compare {params.cmp} --out {output} {GFFS}
+        """
+
+
+# ---------------------------------------------------------------- 5. Salmon on the six transcriptomes, shares per genome
+rule salmon6_share:
+    # share of assigned reads per genome: Salmon on all six transcriptomes against the graph (rpvg)
+    input: salmon=[f"{EXTRA}/salmon_parents/matrices/{p}/salmon_{SIX}_gene_counts.tsv" for p in PROJECTS],
+           graph=[f"{OUT}/matrices/{p}/genome_share.tsv" for p in PROJECTS]
+    output: f"{EXTRA}/salmon_six/genome_share_salmon6_vs_graph.tsv"
+    run:
+        rows = []
+        for p, sm, gr in zip(PROJECTS, input.salmon, input.graph):
+            tot = {}
+            for r in csv.DictReader(open(sm), delimiter="\t"):
+                g = r["Gene"].split("__", 1)[0]
+                for k, v in r.items():
+                    if k != "Gene":
+                        tot.setdefault(k, {}).setdefault(g, 0.0)
+                        tot[k][g] += float(v or 0)
+            sal = {g: sum(100 * t.get(g, 0) / (sum(t.values()) or 1) for t in tot.values()) / len(tot) for g in GENOMES}
+            gs = {}
+            for r in csv.DictReader(open(gr), delimiter="\t"):
+                if r["percent"] != "NA":
+                    gs.setdefault(r["run"], {})[r["genome"]] = float(r["percent"])
+            gra = {g: sum(v.get(g, 0) for v in gs.values()) / max(len(gs), 1) for g in GENOMES}
+            rows.append((p, sal, gra))
+        with open(output[0], "w") as fh:
+            fh.write("group\tmethod\t" + "\t".join(GENOMES) + "\n")
+            for p, sal, gra in rows:
+                fh.write(f"{p}\tSalmon, six transcriptomes\t" + "\t".join(f"{sal[g]:.1f}" for g in GENOMES) + "\n")
+                fh.write(f"{p}\tgraph (rpvg)\t" + "\t".join(f"{gra[g]:.1f}" for g in GENOMES) + "\n")
+
+
+# ---------------------------------------------------------------- 6. status of each locus
+rule locus_status:
+    input: g2l=rules.locus_table.output.g2l, done=f"{OUT}/orthology/orthofinder.done"
+    output: f"{EXTRA}/locus_status/locus_status.tsv"
+    resources: mem_mb=16000, runtime=60
+    shell:
+        """
+        og=$(find {OG} -path "*Orthogroups/Orthogroups.tsv" | head -1)
+        python3 {PY}/locus_status.py --g2l {input.g2l} --g2l-graph $(dirname {input.g2l})/gene_to_locus_graph.tsv \\
+            --orthogroups $og --counts $(dirname $og)/Orthogroups.GeneCount.tsv --out {output} {GFFS} \\
+            > $(dirname {output})/locus_status_summary.txt
         """

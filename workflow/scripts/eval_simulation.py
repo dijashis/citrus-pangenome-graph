@@ -24,7 +24,8 @@ p.add_argument("--g2l", required=True)
 p.add_argument("--info", required=True, help="locus_info.tsv")
 p.add_argument("--graph", required=True, help="graph_locus_counts.tsv")
 p.add_argument("--linear", required=True, help="linear gene matrix GENOME__gene")
-p.add_argument("--salmon", required=True, help="Salmon gene matrix GENOME__gene")
+p.add_argument("--salmon", required=True, help="Salmon gene matrix GENOME__gene (the two parental transcriptomes)")
+p.add_argument("--salmon6", help="Salmon gene matrix GENOME__gene on the transcriptomes of all six genomes")
 p.add_argument("--orthogroups", required=True)
 p.add_argument("--counts", required=True, help="Orthogroups.GeneCount.tsv")
 p.add_argument("--min-cpm", type=float, default=1)
@@ -80,6 +81,8 @@ def locus_matrix(path):
 
 methods = {"graph (rpvg)": locus_matrix(a.graph), "linear (STAR + featureCounts)": gene_matrix(a.linear),
            "parental transcriptomes (Salmon)": gene_matrix(a.salmon)}
+if a.salmon6:
+    methods["six transcriptomes (Salmon)"] = gene_matrix(a.salmon6)
 
 # orthogroup copy class of each locus, from its genes in the simulated genomes
 tx_gene = {}
@@ -161,6 +164,30 @@ for name, (M, per_genome) in methods.items():
         "median |log2 estimate / truth|": f"{absl[len(absl) // 2]:.3f}",
         f"false loci (truth < 0.1 CPM, estimate >= {a.min_cpm} CPM)": len(fp),
     }
+    # replicate by replicate (CPM within each replicate): mean and standard deviation
+    rep_w, rep_r = [], []
+    for s_ in runs:
+        te = sum(M[l][s_] for l in M) or 1
+        tt = sum(T[l][s_] for l in T) or 1
+        e1 = {l: 1e6 * M[l][s_] / te for l in M}
+        t1 = {l: 1e6 * T[l][s_] / tt for l in T}
+        lf = [math.log2((e1.get(l, 0) + 0.5) / (t1.get(l, 0) + 0.5)) for l in true_expr]
+        rep_w.append(100 * sum(abs(v) <= 1 for v in lf) / max(len(lf), 1))
+        ev = sorted(true_expr | {l for l, v in e1.items() if v >= a.min_cpm})
+        rep_r.append(pearson(ranks([e1.get(l, 0) for l in ev]), ranks([t1.get(l, 0) for l in ev])))
+    sd = lambda x: (sum((v - sum(x) / len(x)) ** 2 for v in x) / max(len(x) - 1, 1)) ** 0.5
+    r["true loci within 2-fold, per replicate (mean \u00b1 s.d.)"] = f"{sum(rep_w) / len(rep_w):.1f} \u00b1 {sd(rep_w):.1f} %"
+    r["Spearman, per replicate (mean \u00b1 s.d.)"] = f"{sum(rep_r) / len(rep_r):.3f} \u00b1 {sd(rep_r):.3f}"
+    # raw counts against the true read pairs, no normalisation (same number of input fragments)
+    me = {l: sum(M[l][s_] for s_ in runs) / len(runs) for l in M}
+    mt = {l: sum(T[l][s_] for s_ in runs) / len(runs) for l in T}
+    raw = [math.log2((me.get(l, 0) + 0.5) / (mt[l] + 0.5)) for l in true_expr]
+    r["raw counts: true loci within 2-fold"] = pct(sum(abs(v) <= 1 for v in raw), len(raw))
+    r["raw counts: true loci > 2-fold too low"] = pct(sum(v < -1 for v in raw), len(raw))
+    r["raw counts: median log2 estimate / truth"] = f"{sorted(raw)[len(raw) // 2]:.3f}"
+    for lo, hi in ((1, 5), (5, 20), (20, 100), (100, float("inf"))):
+        sel = [v for l, v in lfc.items() if lo <= ct[l] < hi]
+        r[f"truth {lo}-{hi if hi != float('inf') else ''} CPM: within 2-fold"] = pct(sum(abs(v) <= 1 for v in sel), len(sel)) + f" (n = {len(sel)})"
     for c in ("one copy", "several copies", "no orthogroup"):
         sel = [v for l, v in lfc.items() if cls[l] == c]
         r[f"{c}: true loci"] = len(sel)

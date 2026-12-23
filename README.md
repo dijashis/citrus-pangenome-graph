@@ -156,3 +156,7 @@ If you use this workflow or its data, please cite the data paper (reference to b
 ## License
 
 MIT (see `LICENSE`).
+
+### Extra analyses for the review
+
+`workflow/extra.smk` also runs Salmon on the transcripts of all six genomes, on the simulated hybrid and on the public runs (`results_wf/extra/salmon_six/genome_share_salmon6_vs_graph.tsv`). It also writes the status of each cross-genome locus (`results_wf/extra/locus_status/locus_status.tsv`): simple 1:1, joined 1:1, several genes, gene family (one gene per genome or one genome), one genome without orthogroup, other. On the simulation, `accuracy.tsv` adds the accuracy per replicate, on raw counts and by expression level.
