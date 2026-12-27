@@ -59,3 +59,4 @@ modules:
   orthofinder: [bioinfo-ifb, orthofinder/3.1.0]
   repeatmasker: [bioinfo-ifb, repeatmasker/4.1.2.p1]
   minimap2:    [bioinfo-ifb, minimap2/2.31]
+mpmap_extra: "-a"

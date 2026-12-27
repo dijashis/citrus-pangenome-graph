@@ -312,7 +312,8 @@ rule vg_rna:
 
 rule mpmap_index:
     input: pg=rules.vg_rna.output.pg, gbwt=rules.vg_rna.output.gbwt
-    output: xg=f"{IDX}.xg", dist=f"{IDX}.dist", gcsa=f"{IDX}.gcsa", ri=f"{PAN}.gbwt.ri"
+    output: xg=f"{IDX}.xg", dist=f"{IDX}.dist", gcsa=f"{IDX}.gcsa", ri=f"{PAN}.gbwt.ri",
+            mapping=f"{IDX}.node_mapping"
     threads: 25
     resources: mem_mb=300000, runtime=2880
     shell:
@@ -320,8 +321,8 @@ rule mpmap_index:
         tmp=$(dirname {output.xg})/tmp; mkdir -p $tmp
         {VG} index -t {threads} -x {output.xg} {input.pg}
         {VG} index -t {threads} -j {output.dist} {output.xg}
-        {VG} prune -t {threads} {input.pg} > $tmp/pruned.pg
-        {VG} index -t {threads} -b $tmp -g {output.gcsa} $tmp/pruned.pg
+        {VG} prune -t {threads} -p -u -g {input.gbwt} -m {output.mapping} {input.pg} > $tmp/pruned.pg
+        {VG} index -t {threads} -b $tmp -g {output.gcsa} -f {output.mapping} $tmp/pruned.pg
         {VG} gbwt -r {output.ri} {input.gbwt}
         rm -rf $tmp
         """
@@ -387,7 +388,7 @@ rule mpmap:
     threads: 25
     resources: mem_mb=300000, runtime=2880
     shell:
-        "{VG} mpmap -n RNA -l short -e low -t {threads} -x {input.xg} -g {input.gcsa} -d {input.dist} "
+        "{VG} mpmap -n RNA -l short -e low {config[mpmap_extra]} -t {threads} -x {input.xg} -g {input.gcsa} -d {input.dist} "
         "{params.f} > {output}"
 
 
