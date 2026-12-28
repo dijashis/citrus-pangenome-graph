@@ -28,7 +28,12 @@ def read(path):
 
 
 cols, rows = read(a.table)
-_, meta = read(a.metadata)
+meta_cols, meta = read(a.metadata)
+REQUIRED = ("run_accession", "tissue", "development_stage",
+            "condition", "source_paper", "paper_DOI")
+absent = [c for c in REQUIRED if c not in meta_cols]
+if absent:
+    sys.exit(f"ABORT: colonnes absentes du fichier de metadonnees : {absent}")
 by_run = {r["run_accession"]: r for r in meta if r.get("run_accession")}
 
 only_table = sorted({r["run"] for r in rows} - set(by_run))

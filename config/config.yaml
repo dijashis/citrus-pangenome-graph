@@ -51,12 +51,13 @@ linear_refs:
 # environment modules of the cluster (check names with: module avail <tool>)
 modules:
   salmon:      [bioinfo-ifb, salmon/1.10.3]
-  star:        [bioinfo-ifb, star]
-  subread:     [bioinfo-ifb, subread]
-  samtools:    [bioinfo-ifb, samtools]
-  gffread:     [bioinfo-ifb, gffread]
+  star:        [bioinfo-ifb, star/2.7.11a]
+  subread:     [bioinfo-ifb, subread/2.0.6]
+  samtools:    [bioinfo-ifb, samtools/1.23.1]
+  gffread:     [bioinfo-ifb, gffread/0.12.7]
   busco:       [bioinfo-ifb, busco/5.5.0]
   orthofinder: [bioinfo-ifb, orthofinder/3.1.0]
   repeatmasker: [bioinfo-ifb, repeatmasker/4.1.2.p1]
   minimap2:    [bioinfo-ifb, minimap2/2.31]
+  liftoff:     [bioinfo-ifb, liftoff/1.6.3]
 mpmap_extra: "-a"

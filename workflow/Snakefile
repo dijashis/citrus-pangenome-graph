@@ -143,7 +143,7 @@ rule graph_stats:
 
 rule node_sharing:
     # nodes and bases of the FULL graph present in all genomes (core), several (dispensable) or one (private),
-    # and the growth curve (same definitions as Panacus, one genome = one haplotype here)
+    # and the growth curve (core/dispensable/private by the number of genomes sharing a node, one genome = one haplotype here)
     input: GRAPH["full_gfa"]
     output: f"{OUT}/graph/stats/node_sharing.tsv", f"{OUT}/graph/stats/growth_curve.tsv"
     params: genomes=" ".join(GENOMES)
@@ -315,7 +315,7 @@ rule mpmap_index:
     output: xg=f"{IDX}.xg", dist=f"{IDX}.dist", gcsa=f"{IDX}.gcsa", ri=f"{PAN}.gbwt.ri",
             mapping=f"{IDX}.node_mapping"
     threads: 25
-    resources: mem_mb=300000, runtime=2880
+    resources: mem_mb=400000, runtime=2880
     shell:
         """
         tmp=$(dirname {output.xg})/tmp; mkdir -p $tmp
