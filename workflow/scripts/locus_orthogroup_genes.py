@@ -64,6 +64,17 @@ print(f"{'genes per orthogroup (min/max)':38s}: "
       f"{min((len(m) for m in members.values()), default=0)}/"
       f"{max((len(m) for m in members.values()), default=0)}")
 
+# Does class 3 measure biology, or a key mismatch? tx_gene.get(tx, tx) falls back to the raw
+# identifier, which is not in gene_locus, so a naming mismatch would be reported as
+# "genes missing from the locus table". locus_status.py pairs identifiers the same way, so a low
+# rate here would also invalidate its published shares.
+all_genes = set().union(*members.values()) if members else set()
+found = sum(1 for g in all_genes if g in gene_locus)
+rate = 100 * found / (len(all_genes) or 1)
+print(f"{'genes of these orthogroups in the table':38s}: {found}/{len(all_genes)} ({rate:.1f} %)")
+if rate < 99:
+    print("  WARNING: below 99 %. Check the identifier parsing before reading class 3 as biology.")
+
 with open(a.out, "w", newline="", encoding="utf8") as fh:
     w = csv.writer(fh, delimiter="\t", lineterminator="\n")
     w.writerow(["orthogroup", "n_genes", "n_genes_in_locus_table", "n_loci", "class"])
