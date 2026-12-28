@@ -203,12 +203,12 @@ for k in range(1, ny):
 start = 0
 for k in range(1, ny + 1):  # group name right of the dots, centred on its rows
     if k == ny or groups[k] != groups[start]:
-        ax.text(2.62, ny - 1 - (start + k - 1) / 2, groups[start], ha="left", va="center",
+        ax.text(3.30, ny - 1 - (start + k - 1) / 2, groups[start], ha="right", va="center",
                 fontsize=7, color="#7a4a10", fontweight="bold")
         start = k
 ax.set_xlim(-0.6, 3.35)
 sm = plt.cm.ScalarMappable(norm=norm, cmap=CITRUS_CMAP)
-cb = fig.colorbar(sm, ax=ax, fraction=0.045, pad=0.12, aspect=28)
+cb = fig.colorbar(sm, ax=ax, fraction=0.045, pad=0.02, aspect=28)
 cb.set_label("−log10 FDR (least significant of 6 genomes)", fontsize=7); cb.ax.tick_params(labelsize=7, width=0.5)
 cb.outline.set_linewidth(0.5)
 for f in (1.2, 2.0, 2.5):
