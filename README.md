@@ -26,7 +26,7 @@ available from the [Citrus Genome Hub](https://citrus-genome-hub.southgreen.fr).
 | Part | Tools | Main outputs (`results_wf/`) |
 |---|---|---|
 | Graph | Minigraph-Cactus 3.3.0, reference CITMAJ: FULL graph (no clipping) and CLIP graph (unaligned stretches > 10 kb removed) | `graph/minigraph_cactus/` (GFA, GBZ, HAL, VCF, Giraffe indexes) |
-| Graph statistics and checks | vg, halStats, Panacus definitions, RepeatMasker, minimap2, Mash | `graph/stats/` |
+| Graph statistics and checks | vg, halStats, RepeatMasker, minimap2, Mash | `graph/stats/` |
 | Pantranscriptome | vg rna on the FULL graph, vg mpmap indexes | `pantranscriptome/` |
 | Gene content | BUSCO 5.5.0, OrthoFinder 3.1.0 | `orthology/` |
 | Cross-genome loci | genes sharing >= 30 % of graph bases, joined through one-to-one orthogroups | `loci/` |
@@ -49,7 +49,7 @@ available from the [Citrus Genome Hub](https://citrus-genome-hub.southgreen.fr).
 
 ## Requirements
 
-- Snakemake 9 (tested with 9.4.0) and its SLURM executor plugin
+- Snakemake 9 (tested with 9.27.2) and its SLURM executor plugin
 - Singularity, with the Cactus image `cactus_v3.3.0.sif` in `containers/` (provides vg)
 - rpvg 1.0 (path in `config.yaml`)
 - STAR 2.7.11a, Subread 2.0.6 (featureCounts), Salmon 1.10.3, gffread 0.12.7, samtools, BUSCO 5.5.0
