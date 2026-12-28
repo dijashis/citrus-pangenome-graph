@@ -42,7 +42,7 @@ plt.rcParams.update({
     "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.linewidth": 0.6,
     "xtick.major.width": 0.6, "ytick.major.width": 0.6, "xtick.major.size": 2.5, "ytick.major.size": 2.5,
     "axes.spines.top": False, "axes.spines.right": False, "axes.titlelocation": "left",
-    "legend.frameon": False, "savefig.dpi": 600, "savefig.bbox": "tight", "savefig.pad_inches": 0.03,
+    "legend.frameon": False, "savefig.dpi": 360, "savefig.bbox": "tight", "savefig.pad_inches": 0.03,
     "pdf.fonttype": 42, "ps.fonttype": 42,
     # $\it{...}$ (species names) in the text font, not in matplotlib's default math font
     "mathtext.fontset": "custom", "mathtext.rm": "sans", "mathtext.it": "sans:italic", "mathtext.bf": "sans:bold",

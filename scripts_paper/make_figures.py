@@ -46,7 +46,7 @@ plt.rcParams.update({
     "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.linewidth": 0.6,
     "xtick.major.width": 0.6, "ytick.major.width": 0.6, "xtick.major.size": 2.5, "ytick.major.size": 2.5,
     "axes.spines.top": False, "axes.spines.right": False, "axes.titlelocation": "left",
-    "legend.frameon": False, "savefig.dpi": 600, "savefig.bbox": "tight", "savefig.pad_inches": 0.03,
+    "legend.frameon": False, "savefig.dpi": 360, "savefig.bbox": "tight", "savefig.pad_inches": 0.03,
     "pdf.fonttype": 42, "ps.fonttype": 42,
 })
 
@@ -208,7 +208,7 @@ for k in range(1, ny + 1):  # group name right of the dots, centred on its rows
         start = k
 ax.set_xlim(-0.6, 3.35)
 sm = plt.cm.ScalarMappable(norm=norm, cmap=CITRUS_CMAP)
-cb = fig.colorbar(sm, ax=ax, fraction=0.045, pad=0.02, aspect=28)
+cb = fig.colorbar(sm, ax=ax, fraction=0.045, pad=0.12, aspect=28)
 cb.set_label("−log10 FDR (least significant of 6 genomes)", fontsize=7); cb.ax.tick_params(labelsize=7, width=0.5)
 cb.outline.set_linewidth(0.5)
 for f in (1.2, 2.0, 2.5):
