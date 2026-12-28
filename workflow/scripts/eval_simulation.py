@@ -13,7 +13,7 @@ import argparse
 import csv
 import math
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from common import gene_to_locus, genome_args, pantranscriptome_info, read_tsv, tx2gene
 
@@ -59,23 +59,55 @@ for r in truth_rows:
 total_pairs = {s: sum(T[l][s] for l in T) for s in runs}
 
 
+def _check_rows(path, rows, key):
+    """Refuse a matrix that cannot be compared, instead of reading the gap as zero."""
+    if not rows:
+        raise SystemExit(f"{path}: no data row")
+    missing = [s for s in runs if s not in rows[0]]
+    if missing:
+        raise SystemExit(f"{path}: replicate column(s) missing: {' '.join(missing)}"
+                         f" (columns present: {' '.join(str(c) for c in rows[0])})")
+    dup = sorted(k for k, n in Counter(r[key] for r in rows).items() if n > 1)
+    if dup:
+        raise SystemExit(f"{path}: {len(dup)} repeated {key} value(s), e.g. {' '.join(dup[:5])}")
+
+
+def _value(path, r, key, s):
+    v = float(r[s])
+    if not math.isfinite(v):
+        raise SystemExit(f"{path}: {r[key]}, replicate {s}: not a finite number ({r[s]!r})")
+    return v
+
+
+def _check_totals(path, M):
+    for s in runs:
+        if not sum(M[l][s] for l in M):
+            raise SystemExit(f"{path}: replicate {s} sums to zero")
+
+
 def gene_matrix(path):
     M, per_genome = defaultdict(lambda: defaultdict(float)), defaultdict(float)
-    for r in read_tsv(path):
+    rows = list(read_tsv(path))
+    _check_rows(path, rows, "Gene")
+    for r in rows:
         genome, gene = r["Gene"].split("__", 1)
         for s in runs:
-            v = float(r.get(s, 0) or 0)
+            v = _value(path, r, "Gene", s)
             M[locus_of(genome, gene)][s] += v
             per_genome[genome] += v
+    _check_totals(path, M)
     return M, per_genome
 
 
 def locus_matrix(path):
     M, per_genome = defaultdict(lambda: defaultdict(float)), defaultdict(float)
-    for r in read_tsv(path):
+    rows = list(read_tsv(path))
+    _check_rows(path, rows, "locus")
+    for r in rows:
         l = r["locus"]
         for s in runs:
-            M[l][s] += float(r.get(s, 0) or 0)
+            M[l][s] += _value(path, r, "locus", s)
+    _check_totals(path, M)
     return M, per_genome
 
 

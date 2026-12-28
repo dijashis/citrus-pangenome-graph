@@ -6,7 +6,8 @@ For each locus of gene_to_locus.tsv:
   joined_by_orthogroup 1 if one-to-one orthogroups joined several graph-only loci
   orthogroups         OrthoFinder orthogroups of its genes; og_copies: one copy / several copies / none
   status              one of
-     simple 1:1       at most one gene per genome, one graph-only locus, one orthogroup of one copy per genome
+     simple 1:1       at most one gene per genome, one graph-only locus, one orthogroup of one copy per
+                      genome, and every gene of the locus assigned to that orthogroup
      joined 1:1       at most one gene per genome, several graph-only loci joined by orthogroups
      several genes    a genome has several genes in the locus (tandem copies, split genes or transitive links)
      family, one gene per genome   several genomes, one gene each, in a multi-copy orthogroup
@@ -54,16 +55,17 @@ with open(a.counts) as fh:
 status_n = Counter()
 with open(a.out, "w") as fh:
     fh.write("locus\tn_genomes\tn_genes\tmax_genes_per_genome\tgraph_loci\tjoined_by_orthogroup\t"
-             "orthogroups\tog_copies\tstatus\n")
+             "orthogroups\tog_copies\tgenes_without_orthogroup\tstatus\n")
     for locus, genes in sorted(locus_genes.items()):
         per = Counter(g for g, _ in genes)
         mx = max(per.values())
         gl = {graph_locus.get(x) for x in genes} - {None}
         ogs = sorted({gene_og[x] for _, x in genes if x in gene_og})
+        n_no_og = sum(1 for _, x in genes if x not in gene_og)
         copies = "none" if not ogs else ("several copies" if any(og_multi.get(o) for o in ogs) else "one copy")
         if mx > 1:
             st = "several genes"
-        elif len(ogs) == 1 and copies == "one copy":
+        elif len(ogs) == 1 and copies == "one copy" and n_no_og == 0:
             st = "simple 1:1" if len(gl) <= 1 else "joined 1:1"
         elif copies == "several copies":
             st = "family, one gene per genome" if len(per) > 1 else "family, one genome"
@@ -73,7 +75,7 @@ with open(a.out, "w") as fh:
             st = "other"
         status_n[st] += 1
         fh.write(f"{locus}\t{len(per)}\t{len(genes)}\t{mx}\t{len(gl)}\t{int(len(gl) > 1)}\t"
-                 f"{','.join(ogs) or '-'}\t{copies}\t{st}\n")
+                 f"{','.join(ogs) or '-'}\t{copies}\t{n_no_og}\t{st}\n")
 
 total = sum(status_n.values())
 for st in ("simple 1:1", "joined 1:1", "several genes", "family, one gene per genome",

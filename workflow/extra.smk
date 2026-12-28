@@ -125,7 +125,7 @@ rule parental_index:
     threads: 8
     resources: mem_mb=32000, runtime=120
     envmodules: *M["salmon"]
-    shell: "salmon index -t {input} -i {output} -p {threads}"
+    shell: "salmon index -t {input} -i {output} -p {threads} --keepDuplicates"
 
 
 rule parental_quant:

@@ -1,13 +1,15 @@
 """Per-run RNA-seq table (Supplementary Table S1) and assignment QC figure (Supplementary Figure S2).
 
-For each run: group, role, graph and linear mapping rates, read pairs assigned to a gene by rpvg (graph) and featureCounts (linear), and the share of
+Public RNA-seq runs only: the simulated runs that share genome_share.tsv are excluded.
+
+For each run: group, role, graph and linear mapping rates, read pairs assigned by rpvg (graph), featureCounts (linear) and Salmon (the two parental transcriptomes), and the share of
 assigned reads per genome. Optional --ena adds ENA metadata (sample title, organism, layout,
 instrument, library strategy) fetched from the ENA portal API.
 
 Usage (cluster, project folder):
   python3 make_rnaseq_qc.py --samples config/samples.tsv --mapping results_wf/summary/mapping.tsv \
       --share results_wf/summary/genome_share.tsv --rpvg-dir results_wf/graph/rpvg --linear-dir results_wf/linear \
-      --out results_wf/figures [--ena]
+      --salmon-dir results_wf/extra/salmon_parents --out results_wf/figures [--ena]
 Outputs: rnaseq_runs_table.tsv, rnaseq_qc.png (600 dpi, 170 mm).
 """
 import argparse
@@ -29,7 +31,12 @@ p.add_argument("--mapping", required=True)
 p.add_argument("--share", required=True)
 p.add_argument("--rpvg-dir", required=True)
 p.add_argument("--linear-dir", required=True, help="results_wf/linear: <ref>/logs/<run>.Log.final.out, <ref>/counts/<run>.txt.summary")
-p.add_argument("--libtype-dir", default="", help="results_wf/libtype: Salmon run on the transcript sequences")
+p.add_argument("--libtype-dir", default="", help="results_wf/libtype: Salmon on the first "
+               "config[libtype_reads] read pairs of each run against the whole pantranscriptome. Reported as "
+               "salmon_libtype_subsample_% for the record and never plotted: it is neither the whole run nor "
+               "the reference the other rates of the figure use.")
+p.add_argument("--salmon-dir", default="", help="results_wf/extra/salmon_parents: the Salmon quantification "
+               "actually compared in the paper. Its percent_mapped is the plotted salmon_assigned_%.")
 p.add_argument("--out", default=".")
 p.add_argument("--ena", action="store_true")
 a = p.parse_args()
@@ -56,6 +63,12 @@ GROUPS = [  # group in genome_share.tsv / samples.tsv, label
 samples = pd.read_csv(a.samples, sep="\t", dtype=str)
 mapping = pd.read_csv(a.mapping, sep="\t", dtype={"run": str})
 share = pd.read_csv(a.share, sep="\t", dtype={"run": str})
+# the simulated runs share this summary file; this table and figure document the public runs only
+_sim = share["project"].astype(str).str.startswith("SIM")
+if _sim.any():
+    print(f"excluded from the table and the figure: {_sim.sum()} simulated runs "
+          f"({', '.join(sorted(set(share.loc[_sim, 'run'])))})")
+share = share[~_sim].reset_index(drop=True)
 lincol = [c for c in mapping.columns if c.startswith("linear_")]
 mapping["linear_mapped_%"] = mapping[lincol].bfill(axis=1).iloc[:, 0] if lincol else np.nan
 mapping["linear_reference"] = mapping[lincol].notna().apply(
@@ -113,15 +126,34 @@ tab["input_pairs"] = tab["run"].map(star_pairs)
 tab["rpvg_total"] = tab["run"].map(lambda r: unk.get(r, (np.nan, np.nan))[0])
 tab["rpvg_unknown"] = tab["run"].map(lambda r: unk.get(r, (np.nan, np.nan))[1])
 tab["rpvg_assigned"] = tab["rpvg_total"] - tab["rpvg_unknown"]
-# rpvg's total can exceed the number of read pairs (it also counts secondary alignments), so the
-# assignment rate is given against the read pairs in the FASTQ, as for featureCounts
+# with mpmap --agglomerate-alns the total reported by rpvg equals the number of read pairs, checked
+# run by run in the table printed below; the assignment rate is given against the read pairs in the
+# FASTQ, as for featureCounts. Without -a the total counted one unit per alignment instead.
 tab["graph_assigned_%"] = 100 * tab["rpvg_assigned"] / tab["input_pairs"]
 tab["featurecounts_assigned"] = [fc_assigned(r, str(ref).split("+"))
                                  for r, ref in zip(tab["run"], tab["linear_reference"])]
 tab["linear_assigned_%"] = 100 * tab["featurecounts_assigned"] / tab["input_pairs"]
 
 
-def salmon_rate(run):
+def salmon_assigned(run, refs):
+    # Fragments assigned to a transcript by the Salmon quantification compared in this paper:
+    # percent_mapped of the WHOLE run, on the run's own parental transcriptomes, picked as in
+    # fc_assigned. Comparable with graph_assigned_% and linear_assigned_%, which are also whole-run
+    # rates against the same reference.
+    if not a.salmon_dir:
+        return np.nan
+    cands = glob.glob(os.path.join(a.salmon_dir, "*", "quant", run, "aux_info", "meta_info.json"))
+    pick = [c for c in cands if c.split(os.sep)[-5] == "+".join(refs)] or \
+           [c for c in cands if c.split(os.sep)[-5] in refs] or cands
+    if not pick:
+        return np.nan
+    with open(pick[0]) as fh:
+        return float(json.load(fh)["percent_mapped"])
+
+
+def salmon_libtype_rate(run):
+    # The library-type run only: the first config[libtype_reads] read pairs, against the whole
+    # pantranscriptome. Kept in the table for the record, never plotted (see --libtype-dir).
     f = os.path.join(a.libtype_dir, run, "logs", "salmon_quant.log")
     if not a.libtype_dir or not os.path.exists(f):
         return np.nan
@@ -132,7 +164,9 @@ def salmon_rate(run):
     return rate
 
 
-tab["salmon_mapped_%"] = tab["run"].map(salmon_rate)
+tab["salmon_assigned_%"] = [salmon_assigned(r, str(ref).split("+"))
+                            for r, ref in zip(tab["run"], tab["linear_reference"])]
+tab["salmon_libtype_subsample_%"] = tab["run"].map(salmon_libtype_rate)
 keep = [c for c in ("run", "sample_title", "fastq_2") if c in samples.columns]
 tab = tab.merge(samples[keep], on="run", how="left")
 if "fastq_2" in tab.columns:
@@ -180,16 +214,16 @@ axA.set_xticks([80, 90, 100])
 axB.hlines(y, runs["graph_assigned_%"], runs["linear_assigned_%"], color="#d8cfb8", lw=1.0, zorder=1)
 axB.scatter(runs["linear_assigned_%"], y, s=10, color="#7a4a10", zorder=2)
 axB.scatter(runs["graph_assigned_%"], y, s=10, facecolor="white", edgecolor="#e07b16", lw=1.0, zorder=3)
-if runs["salmon_mapped_%"].notna().any():
-    axB.scatter(runs["salmon_mapped_%"], y, s=9, marker="D", color="#9a8f7a", zorder=2,
-                label="Salmon, transcript sequences")
+if runs["salmon_assigned_%"].notna().any():
+    axB.scatter(runs["salmon_assigned_%"], y, s=9, marker="D", color="#9a8f7a", zorder=2,
+                label="Salmon on the two parental transcriptomes")
 axB.set_xlim(0, 100)
 axB.set_xticks([0, 50, 100])
 from matplotlib.lines import Line2D
 hand = [Line2D([], [], marker="o", ls="", color="#7a4a10", ms=4, label="Linear reference"),
         Line2D([], [], marker="o", ls="", mfc="white", mec="#e07b16", mew=1.0, ms=4, label="Pantranscriptome (graph)")]
-if runs["salmon_mapped_%"].notna().any():
-    hand.append(Line2D([], [], marker="D", ls="", color="#9a8f7a", ms=3.5, label="Salmon on transcript sequences (b only)"))
+if runs["salmon_assigned_%"].notna().any():
+    hand.append(Line2D([], [], marker="D", ls="", color="#9a8f7a", ms=3.5, label="Salmon on the two parental transcriptomes (b only)"))
 fig.subplots_adjust(top=0.95)
 fig.legend(handles=hand, loc="upper left", bbox_to_anchor=(0.12, 0.035), ncol=3, handletextpad=0.2,
            columnspacing=1.0, frameon=False)
@@ -222,5 +256,5 @@ for ax, l in zip((axA, axB, axC), "abc"):
     ax.text(-0.02 if ax is not axA else -0.47, 1.004, l, transform=ax.transAxes, fontweight="bold", fontsize=8,
             va="bottom", ha="right")
 fig.savefig(os.path.join(a.out, "rnaseq_qc.png"))
-print(tab[["group_label", "run", "input_pairs", "rpvg_total", "graph_mapped_%", "linear_mapped_%", "graph_assigned_%", "linear_assigned_%", "salmon_mapped_%"]].to_string(index=False, float_format="%.1f"))
+print(tab[["group_label", "run", "input_pairs", "rpvg_total", "graph_mapped_%", "linear_mapped_%", "graph_assigned_%", "linear_assigned_%", "salmon_assigned_%", "salmon_libtype_subsample_%"]].to_string(index=False, float_format="%.1f"))
 print("written:", os.path.join(a.out, "rnaseq_runs_table.tsv"), os.path.join(a.out, "rnaseq_qc.png"))
