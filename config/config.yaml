@@ -53,7 +53,6 @@ modules:
   salmon:      [bioinfo-ifb, salmon/1.10.3]
   star:        [bioinfo-ifb, star/2.7.11a]
   subread:     [bioinfo-ifb, subread/2.0.6]
-  samtools:    [bioinfo-ifb, samtools/1.23.1]
   gffread:     [bioinfo-ifb, gffread/0.12.7]
   busco:       [bioinfo-ifb, busco/5.5.0]
   orthofinder: [bioinfo-ifb, orthofinder/3.1.0]
