@@ -29,12 +29,12 @@ STEPS = [
     ("Pantranscriptome", "vg rna\n163,438 transcripts", "#f2b33d"),
     ("Locus table", "graph links +\n1:1 orthogroups", "#ee9632"),
     ("Quantification", "vg mpmap + rpvg\nsum per locus", "#e67a2a"),
-    ("Validation", "vs linear genomes\nSTAR + featureCounts", "#d45d22"),
+    ("Validation", "vs linear and Salmon\n2 simulated hybrids", "#d45d22"),
 ]
 INPUTS = {2: "EuGene annotations\n6 × GFF3", 3: "OrthoFinder\northogroups", 4: "39 RNA-seq runs\n8 groups"}
 FILES = {
     1: ["Graphs (GFA, GBZ)", "Alignment (HAL)", "Variants (VCF)"],
-    2: ["Annotations (GFF3)", "Spliced graph (PG)\n+ GBWT, TSV"],
+    2: ["Annotations (GFF3)", "Graph (.pg) + GBWT", "Transcript table", "Transcript FASTA"],
     3: ["gene_to_locus.tsv", "Gene classes, GO"],
     4: ["Locus × sample\nmatrices"],
     5: ["Per-run QC\n(Table S1)"],
