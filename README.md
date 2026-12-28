@@ -16,7 +16,7 @@ repository and the files of `config/`.
 | CITME | *C. medica* 'Corsican' citron | | Droc et al. 2026 |
 | CITMI | *C. micrantha* | | Droc et al. 2026 |
 | CITAUS | *C. australis* | | Nakandala et al. 2023 |
-| CITAS | *C. australasica* | SRA 1002 | Hufnagel et al. 2026 |
+| CITAS | *C. australasica* (interspecific accession, part *C. australis*) | SRA 1002 | Hufnagel et al. 2026 |
 
 All six genomes were re-annotated with one EuGene pipeline. Assemblies and annotations are
 available from the [Citrus Genome Hub](https://citrus-genome-hub.southgreen.fr).
