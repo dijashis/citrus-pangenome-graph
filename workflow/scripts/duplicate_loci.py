@@ -71,7 +71,7 @@ for k in ("same locus", "different loci", "unresolved"):
 print(f"  of which between two genomes: {counts['two genomes']}, within one genome: {counts['same genome']}")
 if counts["different loci"]:
     print("\nthe dropped transcript is counted in another locus for these, so the locus counts of the")
-    print("six-transcriptome Salmon column lose those reads; --keepDuplicates is worth testing")
+    print("six-transcriptome Salmon column lose those reads; --keepDuplicates avoids this and is used in the workflow")
 else:
     print("\nevery resolved pair sits in one locus, so the locus counts are unaffected and only the")
     print("share per genome is")

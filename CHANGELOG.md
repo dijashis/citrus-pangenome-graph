@@ -25,7 +25,7 @@ runs, simulated and public).
 removes the embedded paths. `vg paths -L` returns no path at all for `citrus6.pg`: the 163,438
 transcripts of this spliced graph live in the GBWT, so `-r/--restore-paths` restores nothing here
 and `-u/--unfold-paths` with the GBWT is the mode that puts them back. Unfolding 170,188 paths
-raises the pruned graph from 3,936,746 to 4,551,146 nodes, 16 % more, so the index rebuild is
+raises the graph from 3,936,746 nodes, the count of the spliced graph (vg stats -z), to 4,551,146, 16 % more, so the index rebuild is
 affordable.
 
 Both are now set in the workflow: `mpmap_extra: "-a"` in `config/config.yaml`, and

@@ -1,6 +1,7 @@
 """Core / dispensable / private nodes of the graph (in nodes and in bases) and the
 pangenome growth curve, from the W lines of a GFA. A node belongs to a genome when one
-of its walks goes through it. Same definitions as Panacus with one haplotype per genome."""
+of its walks goes through it. Core, dispensable and private count the genomes that share a node,
+one haplotype per genome."""
 import argparse
 import gzip
 import os
