@@ -1,4 +1,4 @@
-"""Per-run RNA-seq table (Supplementary Table S1) and assignment QC figure (Supplementary Figure S2).
+"""Per-run RNA-seq table (Supplementary Table S1) and assignment QC figure (Supplementary Figure S3).
 
 Public RNA-seq runs only: the simulated runs that share genome_share.tsv are excluded.
 
