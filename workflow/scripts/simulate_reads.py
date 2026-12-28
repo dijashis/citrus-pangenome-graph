@@ -4,7 +4,7 @@ pantranscriptome, with known abundance, to measure the accuracy of each quantifi
 Abundance profile (the same for every replicate): each transcript of length >= --min-len is expressed
 with probability --p-expressed, at a TPM drawn from a log-normal (natural log mean --mu, sd --sigma);
 the two parental copies of a gene are drawn independently. Each replicate draws --pairs fragments
-(multinomial on TPM x length). Fragment length ~ Normal(--frag-mean, --frag-sd), at least --read-len,
+(multinomial on TPM x effective length, length - --frag-mean). Fragment length ~ Normal(--frag-mean, --frag-sd), at least --read-len,
 at most the transcript length; reads of --read-len bp, substitution errors at rate --error, library
 unstranded (read 1 on either strand with probability 0.5).
 
