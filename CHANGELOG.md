@@ -37,6 +37,12 @@ Both are now set in the workflow: `mpmap_extra: "-a"` in `config/config.yaml`, a
 Accuracy of the graph on the two simulated hybrids, with the settings added one at a time. The
 other three references in Tables 7 and 8 are unchanged and were verified cell by cell.
 
+Its two Salmon columns are the campaign on the default `salmon index`, since superseded by
+`--keepDuplicates` (below). Read against the published Tables 7 and 8 they differ at the
+six-transcriptome reference: 99.4 % against 99.7 % of loci within 2-fold and 41 against 60 falsely
+expressed loci on the first simulation, 2,028 against 2,055 falsely expressed loci on the second.
+The graph and linear columns are identical in both campaigns.
+
 | Measure | default | `-a` | `-a` + `-u` | linear | Salmon, 6 transcript sets |
 |---|---|---|---|---|---|
 | **Parents among the six genomes (Table 7)** | | | | | |
@@ -81,18 +87,25 @@ from. The honest test of the index change is the second simulation, where it is 
   cross-genome table, so their counts are unaffected, and 514 do not — 359 of them tandem copies
   within one genome and 155 between genomes (`workflow/scripts/duplicate_loci.py`). Rebuilt with
   `--keepDuplicates`, the six-transcriptome reference rises from 99.4 % to 99.7 % of loci within
-  2-fold on the first simulation and from 98.6 % to 99.3 % on multi-copy orthogroups, and is
-  unchanged on the second (`workflow/keepdup.smk`).
+  2-fold on the first simulation and from 98.6 % to 99.3 % on multi-copy orthogroups. On the second
+  its loci within 2-fold are unchanged at 94.5 %, while its falsely expressed loci rise from 2,028
+  to 2,055 and its Spearman falls from 0.861 to 0.860 (`workflow/keepdup.smk`). Rebuilt the same
+  way, the two parental transcriptomes rise from 99.5 % to 99.7 % on the first simulation and from
+  96.2 % to 96.3 % on the second (`workflow/keepdup_parents.smk`).
 - **Count conservation.** Every transcript reported by rpvg is in the pantranscriptome table, in all
   45 runs, and the locus matrix keeps rpvg's assigned total.
 - **Cross-check of the tables.** The accuracy tables of the final pipeline were produced twice, by
   the main workflow and by `workflow/probe_index.smk`, and agree on all 27 rows of both tables.
+- **`--keepDuplicates` adopted.** Both Salmon indexes of the benchmark are built with it: the
+  six-transcriptome one by `workflow/keepdup.smk`, the two parental ones by
+  `workflow/keepdup_parents.smk`. Every reference of Tables 7, 8 and S2 therefore holds all 163,438
+  transcripts, as the graph does. The published tables are those of
+  `results_wf/extra/keepdup/parents`. The parental Salmon column of Supplementary Table S1 and
+  Supplementary Figure S3 is the one exception and stays on the default index; percent_mapped
+  differs there by at most 0.0002 point over the 45 runs.
 
 ## Open
 
-- Whether `--keepDuplicates` should be adopted for the Salmon indexes of the benchmark. It is not,
-  at present: the Salmon columns of Tables 7 and 8 are measured on 161,478 of the 163,438
-  transcripts, while the graph is measured on all of them. The effect is under one point.
 - Whether `vg autoindex --workflow mpmap` gives the same index as `vg prune -u`, and whether
   `-M/--max-multimaps` should be tuned. Neither was tested.
 - The Spearman correlation obtained with graph links only, before the orthogroup join, is not
