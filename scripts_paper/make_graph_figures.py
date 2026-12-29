@@ -96,7 +96,7 @@ ax1.set_xticklabels([f"{i}\n{g}" for i, g in zip(x, gf.added)])
 ax1.set_xlim(0.6, 6.9)
 ax1.set_ylim(0, max(1150, 1.08 * gf.pangenome_bp.max() / 1e6))  # never cut the FULL curve
 ax1.set_ylabel("Sequence (Mb)")
-ax1.set_xlabel("Genomes added to the graph")
+ax1.set_xlabel("Genomes added, in the order of Table 1")
 panel_letter(ax1, "a", x=-0.13)
 
 ns = {"FULL": pd.read_csv(a.sharing, sep="\t").set_index("class"),
