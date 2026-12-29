@@ -3,7 +3,8 @@ GO terms come from the Ontology_term attribute of the mRNA lines of the EuGene G
 For each genome: universe = its genes with at least one GO term; for each class (core,
 dispensable, specific), each GO term is tested for over-representation in the class against
 the universe (one-sided hypergeometric test), with Benjamini-Hochberg FDR per genome x class.
-With --obo (go-basic.obo), terms are propagated to their ancestors (is_a, part_of) and named.
+With --obo (go-basic.obo), terms are propagated to their ancestors (is_a, part_of) and named;
+terms marked is_obsolete in the ontology are dropped before the universe and the tests are built.
 Usage: python3 go_enrichment.py --classes gene_classes.tsv --out DIR [--obo go-basic.obo]
          [--min-genes 5] GENOME=gff3 ...
 Outputs in DIR: go_annotation_coverage.tsv, go_<GENOME>_<class>.tsv (all tested terms),
@@ -25,14 +26,14 @@ gffs = dict(x.split("=", 1) for x in a.gff)
 os.makedirs(a.out, exist_ok=True)
 
 # GO ontology (optional): names, namespaces, parents
-names, space, parents = {}, {}, defaultdict(set)
+names, space, parents, obsolete = {}, {}, defaultdict(set), set()
 if a.obo:
-    cur, obsolete = None, False
+    cur = None
     with open(a.obo) as fh:
         for line in fh:
             line = line.strip()
             if line == "[Term]":
-                cur, obsolete = None, False
+                cur = None
             elif line.startswith("[") and line.endswith("]"):
                 cur = None
             elif cur is None and line.startswith("id: GO:"):
@@ -49,6 +50,12 @@ if a.obo:
                 alt = line[8:]
                 names.setdefault(alt, None)
                 parents[alt].add(cur)
+            elif cur and line == "is_obsolete: true":
+                obsolete.add(cur)
+    for t in obsolete:               # obsolete terms are neither tested nor propagated
+        names.pop(t, None)
+        space.pop(t, None)
+        parents.pop(t, None)
 anc_cache = {}
 
 
@@ -71,10 +78,11 @@ for g, path in gffs.items():
             if len(f) != 9 or f[2] != "mRNA":
                 continue
             attr = dict(x.split("=", 1) for x in f[8].strip(";").split(";") if "=" in x)
-            terms = [t for t in attr.get("Ontology_term", "").split(",") if t.startswith("GO:")]
+            terms = [t for t in attr.get("Ontology_term", "").split(",")
+                     if t.startswith("GO:") and t not in obsolete]
             gene = attr.get("Parent", attr.get("ID"))
             for t in terms:
-                d[gene] |= ancestors(t) if a.obo else {t}
+                d[gene] |= (ancestors(t) - obsolete) if a.obo else {t}
             d.setdefault(gene, set())
     gene_go[g] = d
 
