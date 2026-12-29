@@ -35,8 +35,10 @@ p.add_argument("--libtype-dir", default="", help="results_wf/libtype: Salmon on 
                "config[libtype_reads] read pairs of each run against the whole pantranscriptome. Reported as "
                "salmon_libtype_subsample_% for the record and never plotted: it is neither the whole run nor "
                "the reference the other rates of the figure use.")
-p.add_argument("--salmon-dir", default="", help="results_wf/extra/salmon_parents: the Salmon quantification "
-               "actually compared in the paper. Its percent_mapped is the plotted salmon_assigned_%.")
+p.add_argument("--salmon-dir", default="", help="results_wf/extra/salmon_parents: the parental Salmon quantification on the default "
+               "index. Its percent_mapped is the plotted salmon_assigned_%. Tables 7, 8 and S2 use the "
+               "--keepDuplicates indexes of keepdup_parents.smk; percent_mapped differs by at most "
+               "0.0002 point between the two, so this figure was not regenerated.")
 p.add_argument("--out", default=".")
 p.add_argument("--ena", action="store_true")
 a = p.parse_args()
