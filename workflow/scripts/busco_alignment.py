@@ -33,7 +33,7 @@ with op(gff, "rt") as fh:
 
 def frac(c, s, e):
     d = depth.get(c, {})
-    b = range(s // step, e // step + 1)
+    b = range(s // step, (e - 1) // step + 1)
     return sum(d.get(k, False) for k in b) / max(len(b), 1)
 
 
