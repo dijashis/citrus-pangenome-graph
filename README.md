@@ -104,6 +104,7 @@ seed, so its results can be reproduced exactly.
 | Loci higher on the linear reference, by copy class and number of genomes (Figure 4 text) | `scripts_paper/multicopy_test.py` (command below) |
 | Copy-number classes of the reference genes (one copy, tandem, dispersed) | `results_wf/extra/copy_number_check.txt` |
 | Why CITMAJ has extra copies (protein length, split genes, dispersed copies) | `workflow/scripts/copy_number_detail.py` (command below) |
+| Transcripts in sequence removed by clipping (Methods: why the pantranscriptome is on the FULL graph) | `scripts_paper/clipped_transcripts.py` (command below); `results_wf/graph/qc/clipped_transcripts.tsv` |
 | Loci expressed on one method only, by expression level | `workflow/scripts/missed_loci.py` (command below) |
 | Table S1 (runs) | `scripts_paper/make_rnaseq_qc.py` |
 | Table S2 (Salmon on parental transcriptomes) | `results_wf/extra/keepdup/parents/salmon_vs_linear.tsv` |
@@ -113,7 +114,7 @@ seed, so its results can be reproduced exactly.
 | Figure 4 (graph vs linear) | `scripts_paper/make_figure_scatter.py` |
 | Supplementary Figure S3 (assignment per run) | `scripts_paper/make_rnaseq_qc.py` |
 
-Each script in `scripts_paper/` gives its usage and inputs at the top of the file. The three checks
+Each script in `scripts_paper/` gives its usage and inputs at the top of the file. The four checks
 that no rule runs, from the project folder after the workflow:
 
 ```bash
@@ -134,6 +135,10 @@ python3 workflow/scripts/missed_loci.py \\
   Majiayou=results_wf/compare/PRJNA796621/CITMAJ/loci_comparison.tsv \\
   Fingerlime=results_wf/compare/PRJEB94133_father_fingerlime/CITAS/loci_comparison.tsv \\
   PummeloxFL=results_wf/compare/PRJNA1219116/CITMAJ+CITAS/loci_comparison.tsv
+
+# transcripts whose exons lie in sequence removed by the clip phase, per genome
+mkdir -p /tmp/clipbeds && tar -xzf results_wf/graph/minigraph_cactus/citrus6.stats/clipped.beds.tar.gz -C /tmp/clipbeds
+python3 scripts_paper/clipped_transcripts.py --beds /tmp/clipbeds/clipped.beds --out results_wf/graph/qc/clipped_transcripts.tsv $GFF
 ```
 
 ## Updating
