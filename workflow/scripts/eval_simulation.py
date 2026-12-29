@@ -229,6 +229,18 @@ for name, (M, per_genome) in methods.items():
         s = sum(per_genome.values()) or 1
         for g in sim_genomes:
             r[f"share on {g} (truth {true_share[g]:.1f} %)"] = f"{100 * per_genome.get(g, 0) / s:.1f} %"
+        if len(per_genome) > len(sim_genomes):
+            # References that hold genomes beyond the two parents (the six-transcriptome Salmon
+            # index). The parental index holds only the two, so the row stays empty there, as the
+            # remainder it would report does not exist.
+            other = sum(v for k, v in per_genome.items() if k not in sim_genomes)
+            r["share on the four other genomes"] = f"{100 * other / s:.1f} %"
+        if len(per_genome) > len(sim_genomes):
+            # References that hold genomes beyond the two parents (the six-transcriptome Salmon
+            # index). The parental index holds only the two, so the row stays empty there, as the
+            # remainder it would report does not exist.
+            other = sum(v for k, v in per_genome.items() if k not in sim_genomes)
+            r["share on the four other genomes"] = f"{100 * other / s:.1f} %"
     res[name] = r
     per_locus[name] = (ce, lfc)
 
