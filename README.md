@@ -56,7 +56,7 @@ the reference and the order in which the genomes are added; the workflow does no
 - Singularity, with the Cactus image `cactus_v3.3.0.sif` in `containers/` (provides vg)
 - rpvg 1.0 (path in `config.yaml`)
 - STAR 2.7.11a, Subread 2.0.6 (featureCounts), Salmon 1.10.3, gffread 0.12.7, samtools, BUSCO 5.5.0
-  and the `embryophyta_odb10` lineage, OrthoFinder 3.1.0, RepeatMasker 4.1.2-p1, minimap2 2.31,
+  and the `eudicots_odb10` lineage, OrthoFinder 3.1.0, RepeatMasker 4.1.2-p1, minimap2 2.31,
   loaded as environment modules (names in `config.yaml`)
 - Python 3 with matplotlib, numpy and pandas for `scripts_paper/`
 

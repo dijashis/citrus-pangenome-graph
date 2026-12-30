@@ -24,7 +24,7 @@ te_library: resources/TE_library/Citrus_repeatedSequences_library_v1.fasta
 cactus: "singularity exec --bind /storage,/scratch containers/cactus_v3.3.0.sif"
 vg: "singularity exec --bind /storage,/scratch containers/cactus_v3.3.0.sif vg"
 rpvg: resources/software/rpvg/rpvg-v1.0_linux/bin/rpvg
-busco_lineage: resources/busco_downloads/lineages/embryophyta_odb10
+busco_lineage: resources/busco_downloads/lineages/eudicots_odb10
 
 # genes of two genomes are in the same locus when they share >= this
 # fraction of graph bases (of the shorter gene)
