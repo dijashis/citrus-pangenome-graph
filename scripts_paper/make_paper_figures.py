@@ -2,7 +2,7 @@
 
   figure1.png  : workflow of the resource: input data, computational workflow, deposited data (no data are read);
                  the citrus slice has one segment per genome
-  figure2.png  : a) sequence of the FULL and CLIP graphs and core sequence as genomes are added;
+  figure2.png  : a) sequence of the FULL and CLIP graphs, and core sequence of the CLIP graph, as genomes are added;
                  b) core, dispensable and private sequence of each graph
   figure3.png  : core, dispensable and specific genes of each genome
 

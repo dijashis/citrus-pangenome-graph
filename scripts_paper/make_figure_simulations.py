@@ -51,7 +51,7 @@ METHODS = [(0, "graph (rpvg)", "Graph\n(vg mpmap–rpvg)"),
            (0, "linear (STAR + featureCounts)", "Two reference genomes\n(STAR–featureCounts)"),
            (1, "parental transcriptomes (Salmon)", "Two reference\ntranscriptomes (Salmon)"),
            (2, "six transcriptomes (Salmon)", "Six transcriptomes\n(Salmon)")]
-PANELS = [("All loci", "true loci within 2-fold"), ("At most one copy per genome", "one copy: within 2-fold"),
+PANELS = [("All expressed loci", "true loci within 2-fold"), ("At most one copy per genome", "one copy: within 2-fold"),
           ("Multi-copy orthogroups", "several copies: within 2-fold"), ("Falsely expressed loci", "false loci")]
 
 
