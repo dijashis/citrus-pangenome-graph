@@ -1,13 +1,12 @@
 # Citrus graph pangenome and pantranscriptome
 
-Snakemake workflow and scripts of the data paper *A graph pangenome and pantranscriptome of four
-ancestral Citrus species and two Australian limes* (Diop et al., in preparation).
+Snakemake workflow and scripts of the data paper *A graph pangenome and pantranscriptome with
+cross-genome gene loci for citrus and Australian limes* (Diop et al., in preparation).
 
 The workflow builds, from six chromosome-scale assemblies, a Minigraph-Cactus pangenome graph,
 its pantranscriptome and a cross-genome locus table. It checks the graph and validates the
-pantranscriptome on public RNA-seq and on a simulated hybrid, against linear references.
-Every number and table of the paper, and every figure except the drawing of Figure 1a, comes from this
-repository and the files of `config/`.
+pantranscriptome on public RNA-seq and on two simulated hybrids, against linear references.
+Every number, table and figure of the paper comes from this repository and the files of `config/`.
 
 | Code | Species | Accession | Assembly |
 |---|---|---|---|
@@ -31,7 +30,7 @@ available from the [Citrus Genome Hub](https://citrus-genome-hub.southgreen.fr).
 | Gene content | BUSCO 5.5.0, OrthoFinder 3.1.0 | `orthology/` |
 | Cross-genome loci | genes sharing >= 30 % of graph bases, joined through one-to-one orthogroups | `loci/` |
 | RNA-seq validation | Salmon (library type), vg mpmap + rpvg (graph), STAR + featureCounts (linear) | `matrices/`, `compare/`, `summary/` |
-| Benchmark (`workflow/extra.smk`) | simulated hybrid, Salmon on parental transcriptomes, locus threshold 20 / 50 %, copy-number checks | `extra/` |
+| Benchmark (`workflow/extra.smk`) | two simulated hybrids, Salmon on parental transcriptomes, locus threshold 20 / 50 %, copy-number checks | `extra/` |
 
 Mash distances between the candidate assemblies were computed before this workflow, to choose
 the reference and the order in which the genomes are added; the workflow does not reproduce them.
@@ -126,21 +125,21 @@ that no rule runs, from the project folder after the workflow:
 
 ```bash
 OG=$(find results_wf/orthology/orthofinder -path "*Orthogroups/Orthogroups.tsv" | head -1)
-GFF="CITMAJ=inputs/gff/CITMAJ.gff3 CITRE=inputs/gff/CITRE.gff3 CITME=inputs/gff/CITME.gff3 \\
+GFF="CITMAJ=inputs/gff/CITMAJ.gff3 CITRE=inputs/gff/CITRE.gff3 CITME=inputs/gff/CITME.gff3 \
      CITMI=inputs/gff/CITMI.gff3 CITAUS=inputs/gff/CITAUS.gff3 CITAS=inputs/gff/CITAS.gff3"
 
 # loci higher on the linear reference by copy class and number of genomes (Majiayou)
-python3 scripts_paper/multicopy_test.py results_wf/compare/PRJNA796621/CITMAJ/loci_comparison.tsv \\
+python3 scripts_paper/multicopy_test.py results_wf/compare/PRJNA796621/CITMAJ/loci_comparison.tsv \
   CITMAJ_genes inputs/gff/CITMAJ.gff3 $OG $(dirname $OG)/Orthogroups.GeneCount.tsv
 
 # extra copies: protein length, split-gene candidates, dispersed copies, for each genome
-python3 workflow/scripts/copy_number_detail.py --orthogroups $OG \\
+python3 workflow/scripts/copy_number_detail.py --orthogroups $OG \
   --proteomes results_wf/orthology/orthofinder_input --out results_wf/extra/copy_number_detail.txt $GFF
 
 # loci expressed on one method only, by mean CPM
-python3 workflow/scripts/missed_loci.py \\
-  Majiayou=results_wf/compare/PRJNA796621/CITMAJ/loci_comparison.tsv \\
-  Fingerlime=results_wf/compare/PRJEB94133_father_fingerlime/CITAS/loci_comparison.tsv \\
+python3 workflow/scripts/missed_loci.py \
+  Majiayou=results_wf/compare/PRJNA796621/CITMAJ/loci_comparison.tsv \
+  Fingerlime=results_wf/compare/PRJEB94133_father_fingerlime/CITAS/loci_comparison.tsv \
   PummeloxFL=results_wf/compare/PRJNA1219116/CITMAJ+CITAS/loci_comparison.tsv
 
 # transcripts whose exons lie in sequence removed by the clip phase, per genome
@@ -172,10 +171,10 @@ If you use this workflow or its data, please cite the data paper (reference to b
 
 MIT (see `LICENSE`).
 
-### Extra analyses for the review
+### Extra analyses
 
-`workflow/extra.smk` also runs Salmon on the transcripts of all six genomes, on the simulated hybrid and on the public runs. The shares given in the paper come from the --keepDuplicates index (`results_wf/extra/keepdup/salmon_six/genome_share_salmon6_vs_graph.tsv`), produced by the kdr_all target of workflow/keepdup_real.smk; the default-index table of the same name under `results_wf/extra/salmon_six/` differs from it by up to 1.1 points. It also writes the status of each cross-genome locus (`results_wf/extra/locus_status/locus_status.tsv`): simple 1:1, joined 1:1, several genes, gene family (one gene per genome or one genome), one genome without orthogroup, other. On the simulation, `accuracy.tsv` adds the accuracy per replicate, on raw counts and by expression level.
+`workflow/extra.smk` also runs Salmon on the transcripts of all six genomes, on the simulated hybrids and on the public runs. The shares given in the paper come from the --keepDuplicates index (`results_wf/extra/keepdup/salmon_six/genome_share_salmon6_vs_graph.tsv`), produced by the kdr_all target of workflow/keepdup_real.smk; the default-index table of the same name under `results_wf/extra/salmon_six/` differs from it by up to 1.1 points. It also writes the status of each cross-genome locus (`results_wf/extra/locus_status/locus_status.tsv`): simple 1:1, joined 1:1, several genes, gene family (one gene per genome or one genome), one genome without orthogroup, other. On the simulation, `accuracy.tsv` adds the accuracy per replicate, on raw counts and by expression level.
 
 ### Second simulated hybrid (accessions absent from the graph)
 
-Put the clementine v1.0 genome (GCA_000493195.1) at `inputs/external/mandarin.fa` and *C. australasica* 'Rainbow' haplotype 1 (GWH GWHDUEL00000000) at `inputs/external/fingerlime.fa`, uncompressed. `workflow/extra.smk` then lifts the CITRE and CITAS genes onto them (Liftoff 1.6.3), simulates a mandarin x finger lime hybrid and writes `results_wf/extra/sim_external/accuracy/accuracy_external.tsv` and the Liftoff summaries (transfer per chromosome and copy class, divergence of the lifted genes).
+Put the clementine v1.0 genome (GCA_000493195.1) at `inputs/external/mandarin.fa` and *C. australasica* 'Rainbow' haplotype 1 (GWH GWHDUEL00000000) at `inputs/external/fingerlime.fa`, uncompressed. `workflow/extra.smk` then lifts the CITRE and CITAS genes onto them (Liftoff 1.6.3), simulates a clementine x finger lime hybrid (group `SIMX_mandarin_x_fingerlime`) and writes `results_wf/extra/sim_external/accuracy/accuracy_external.tsv` and the Liftoff summaries (transfer per chromosome and copy class, divergence of the lifted genes).
