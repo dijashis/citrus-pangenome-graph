@@ -6,7 +6,8 @@ cross-genome gene loci for citrus and Australian limes* (Diop et al., in prepara
 The workflow builds, from six chromosome-scale assemblies, a Minigraph-Cactus pangenome graph,
 its pantranscriptome and a cross-genome locus table. It checks the graph and validates the
 pantranscriptome on public RNA-seq and on two simulated hybrids, against linear references.
-Every number, table and figure of the paper comes from this repository and the files of `config/`.
+The results, tables and figures of the paper come from this repository and the files of `config/`,
+except the gene annotations and the Mash distances, which were made beforehand.
 
 | Code | Species | Accession | Assembly |
 |---|---|---|---|
@@ -83,6 +84,15 @@ snakemake --profile workflow/profiles/slurm        # run (inside screen or tmux)
 # benchmark of the paper, after the main workflow
 snakemake -s workflow/extra.smk --profile workflow/profiles/slurm \
   --config samples=config/samples_with_sim.tsv --rerun-triggers mtime
+
+# then Salmon with --keepDuplicates: Salmon columns of Tables 7 and 8, Table S2, Figure 7
+snakemake -s workflow/keepdup.smk --profile workflow/profiles/slurm \
+  --config samples=config/samples_with_sim.tsv --rerun-triggers mtime -- kd_all
+snakemake -s workflow/keepdup_parents.smk --profile workflow/profiles/slurm \
+  --config samples=config/samples_with_sim.tsv --rerun-triggers mtime -- kdp_all
+# and the reads per genome of Salmon on the six transcriptomes, public runs
+snakemake -s workflow/keepdup_real.smk --profile workflow/profiles/slurm \
+  --config samples=config/samples_with_sim.tsv --rerun-triggers mtime -- kdr_all
 ```
 
 `extra.smk` writes `config/samples_with_sim.tsv` (the runs of `samples.tsv` plus the simulated runs)
@@ -119,6 +129,12 @@ Figures, from the folder that holds `results_wf/` (fonts: Liberation Sans, in `s
 under the SIL Open Font License):
 
 ```bash
+# gene classes, needed by Figure 3
+OGD=$(dirname $(find results_wf/orthology/orthofinder -path "*Orthogroups/Orthogroups.tsv" | head -1))
+python3 scripts_paper/gene_classes.py $OGD/Orthogroups.tsv $OGD/Orthogroups_UnassignedGenes.tsv \
+  results_wf/orthology/gene_classes $(for g in CITMAJ CITRE CITME CITMI CITAUS CITAS; do echo $g=inputs/gff/$g.gff3; done)
+
+# the seven figures
 bash scripts_paper/run_figures.sh
 ```
 
