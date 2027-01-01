@@ -114,3 +114,11 @@ from. The honest test of the index change is the second simulation, where it is 
   qualitative statement is kept, with the number removed.
 - The simulations use a uniform substitution rate and no indel, and no reads outside annotated
   transcripts. A simulator with a learned error profile (`vg sim`) was not used.
+
+## Figures redrawn, January 2027
+
+The figures of the paper are now drawn by one command, `scripts_paper/run_figures.sh`, as PNG (600 dpi)
+and vector PDF. Figures 1, 2, 3, S1 and S2 come from `make_paper_figures.py`, which replaces
+`make_figures.py`, `make_figure_fruit.py`, `make_figure_workflow.py` and `assemble_figure1.py`. In Figure 4
+the loci are drawn in random order (fixed seed) instead of one class over the other. No value changed: the
+loci, correlations and percentages printed by the scripts are those of the previous figures.

@@ -108,11 +108,18 @@ seed, so its results can be reproduced exactly.
 | Loci expressed on one method only, by expression level | `workflow/scripts/missed_loci.py` (command below) |
 | Table S1 (runs) | `scripts_paper/make_rnaseq_qc.py` |
 | Table S2 (Salmon on parental transcriptomes) | `results_wf/extra/keepdup/parents/salmon_vs_linear.tsv` |
-| Figure 1 (a: the six genomes, b: the workflow) | panel a: `scripts_paper/make_figure_fruit.py`; panel b: `scripts_paper/make_figure_workflow.py`; the two assembled by `scripts_paper/assemble_figure1.py` |
-| Figures 2 and 5 (graph growth, reads per genome) | `scripts_paper/make_graph_figures.py` |
-| Figure 3, Supplementary Figures S1 and S2 (gene classes, GO) | `scripts_paper/gene_classes.py`, `go_enrichment.py`, `make_figures.py` |
+| All figures (PNG at 600 dpi and vector PDF, in `results_wf/figures_paper/`) | `scripts_paper/run_figures.sh` (command below) |
+| Figures 1, 2, 3, S1 and S2 | `scripts_paper/make_paper_figures.py`, from `gene_classes.py` and `go_enrichment.py` for 3, S1 and S2 |
 | Figure 4 (graph vs linear) | `scripts_paper/make_figure_scatter.py` |
+| Figure 5 (reads per genome) | `scripts_paper/make_graph_figures.py` |
 | Supplementary Figure S3 (assignment per run) | `scripts_paper/make_rnaseq_qc.py` |
+
+Figures, from the folder that holds `results_wf/` (fonts: Liberation Sans, in `scripts_paper/fonts/`
+under the SIL Open Font License):
+
+```bash
+bash scripts_paper/run_figures.sh
+```
 
 Each script in `scripts_paper/` gives its usage and inputs at the top of the file. The four checks
 that no rule runs, from the project folder after the workflow:

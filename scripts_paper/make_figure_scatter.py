@@ -40,7 +40,7 @@ plt.rcParams.update({
     "ytick.major.size": 2.5, "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
     "savefig.dpi": 600, "savefig.bbox": "tight", "savefig.pad_inches": 0.03, "pdf.fonttype": 42,
 })
-CLS_COL = {"one copy per genome": "#8fae5a", "several copies in a genome": "#c4421a", "no orthogroup": "#b9b2a0"}
+CLS_COL = {"one copy per genome": "#2f5d8a", "several copies in a genome": "#e08a2e", "no orthogroup": "#9a9a9a"}
 LEGEND = {"one copy per genome": "One copy per genome", "several copies in a genome": "Several copies in a genome",
           "no orthogroup": "No orthogroup"}
 
@@ -105,10 +105,11 @@ for k, (ax, (label, path)) in enumerate(zip(axes, panels)):
     d["cls"] = [locus_class(r, gcols) for _, r in d.iterrows()]
     d["x"] = np.log10(d["meanCPM_linear"].astype(float))
     d["y"] = np.log10(d["meanCPM_graph"].astype(float))
-    for c in ("no orthogroup", "one copy per genome", "several copies in a genome"):
-        s = d[d.cls == c]
-        ax.scatter(s.x, s.y, s=2.2, lw=0, color=CLS_COL[c], alpha=0.55 if c != "several copies in a genome" else 0.7,
-                   rasterized=True, label=f"{LEGEND[c]}")
+    # all classes in one random order (fixed seed), so that no class is drawn over the others
+    m = d.sample(frac=1, random_state=1)
+    ax.scatter(m.x, m.y, s=2.2, lw=0, c=[CLS_COL[c] for c in m.cls], alpha=0.6, rasterized=True)
+    for c in LEGEND:  # legend entries only
+        ax.scatter([], [], s=2.2, lw=0, color=CLS_COL[c], label=LEGEND[c])
     t = np.array([LO, HI])
     ax.plot(t, t, color="#3a2a10", lw=0.7)
     for off in (np.log10(2), -np.log10(2)):
@@ -123,9 +124,9 @@ for k, (ax, (label, path)) in enumerate(zip(axes, panels)):
     ax.text(0.5, -0.30, "> 2× higher on the linear reference", transform=ax.transAxes, ha="center", va="top",
             fontsize=6.5, color="#555555")
     ax.text(0.5, -0.38, f"one copy {hl['one copy per genome']:.1f} %", transform=ax.transAxes, ha="center",
-            va="top", fontsize=6.5, color="#5f7d32", fontweight="bold")
+            va="top", fontsize=6.5, color="#2f5d8a", fontweight="bold")
     ax.text(0.5, -0.46, f"several copies {hl['several copies in a genome']:.1f} %", transform=ax.transAxes,
-            ha="center", va="top", fontsize=6.5, color="#a8350f", fontweight="bold")
+            ha="center", va="top", fontsize=6.5, color="#a85a0c", fontweight="bold")
     ax.set_title(label, fontsize=8, loc="center")
     ax.set_xlim(LO, HI); ax.set_ylim(LO, HI); ax.set_aspect("equal")
     ax.set_xticks([0, 1, 2, 3, 4]); ax.set_yticks([0, 1, 2, 3, 4])
