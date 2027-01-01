@@ -1,6 +1,7 @@
-"""Graph against linear expression, one panel per RNA-seq group: loci expressed by both methods,
-log10 mean CPM on the linear reference (x) and on the graph (y), coloured by the copy number of the
-reference gene's OrthoFinder orthogroup. Lines: equality and 2-fold.
+"""Figure 5 of the citrus pangenome data paper: graph against linear expression, one panel per RNA-seq
+group. Loci expressed by both methods, log10 mean CPM on the linear reference (x) and on the graph (y),
+coloured by the copy number of the reference gene's OrthoFinder orthogroup. Solid line: equality. Dashed
+lines: limits of the 2-fold criterion of compare.py, |log2((graph + 0.5) / (linear + 0.5))| = 1.
 
 Usage (on the cluster, from the project folder):
   python3 make_figure_scatter.py \
@@ -41,7 +42,8 @@ plt.rcParams.update({
     "savefig.dpi": 600, "savefig.bbox": "tight", "savefig.pad_inches": 0.03, "pdf.fonttype": 42,
 })
 CLS_COL = {"one copy per genome": "#2f5d8a", "several copies in a genome": "#e08a2e", "no orthogroup": "#9a9a9a"}
-LEGEND = {"one copy per genome": "One copy per genome", "several copies in a genome": "Several copies in a genome",
+LEGEND = {"one copy per genome": "At most one copy per genome",
+          "several copies in a genome": "Multiple copies in at least one genome",
           "no orthogroup": "No orthogroup"}
 
 
@@ -112,8 +114,10 @@ for k, (ax, (label, path)) in enumerate(zip(axes, panels)):
         ax.scatter([], [], s=2.2, lw=0, color=CLS_COL[c], label=LEGEND[c])
     t = np.array([LO, HI])
     ax.plot(t, t, color="#3a2a10", lw=0.7)
-    for off in (np.log10(2), -np.log10(2)):
-        ax.plot(t, t + off, color="#3a2a10", lw=0.6, ls=(0, (3, 2)))
+    v = 10 ** np.linspace(LO, HI, 400)  # CPM on the linear reference
+    for lim in (2 * (v + 0.5) - 0.5, (v + 0.5) / 2 - 0.5):  # limits of the 2-fold criterion, with its pseudocount
+        ok = lim > 0
+        ax.plot(np.log10(v[ok]), np.log10(lim[ok]), color="#3a2a10", lw=0.6, ls=(0, (3, 2)))
     # 2-fold calls as in compare.py: log2((graph + 0.5) / (linear + 0.5)), column 'level'
     within = (d["level"] == "same").mean() * 100
     hl = {c: ((d.cls == c) & (d["level"] == "higher_linear")).sum() / max((d.cls == c).sum(), 1) * 100
@@ -123,9 +127,9 @@ for k, (ax, (label, path)) in enumerate(zip(axes, panels)):
     # loci > 2-fold higher on the linear reference, by class: under the panel, away from the points
     ax.text(0.5, -0.30, "> 2× higher on the linear reference", transform=ax.transAxes, ha="center", va="top",
             fontsize=6.5, color="#555555")
-    ax.text(0.5, -0.38, f"one copy {hl['one copy per genome']:.1f} %", transform=ax.transAxes, ha="center",
+    ax.text(0.5, -0.38, f"at most one copy {hl['one copy per genome']:.1f} %", transform=ax.transAxes, ha="center",
             va="top", fontsize=6.5, color="#2f5d8a", fontweight="bold")
-    ax.text(0.5, -0.46, f"several copies {hl['several copies in a genome']:.1f} %", transform=ax.transAxes,
+    ax.text(0.5, -0.46, f"multiple copies {hl['several copies in a genome']:.1f} %", transform=ax.transAxes,
             ha="center", va="top", fontsize=6.5, color="#a85a0c", fontweight="bold")
     ax.set_title(label, fontsize=8, loc="center")
     ax.set_xlim(LO, HI); ax.set_ylim(LO, HI); ax.set_aspect("equal")

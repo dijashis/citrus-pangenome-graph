@@ -1,4 +1,4 @@
-"""Figure 5 of the citrus pangenome data paper.
+"""Figure 6 of the citrus pangenome data paper.
 
   genome_share.png : share of the graph reads placed on each genome, per RNA-seq group (mean of the runs):
                      Asian citrus genomes left of the centre, Australian limes right
@@ -35,7 +35,7 @@ plt.rcParams.update({
     # $\it{...}$ (species names) in the text font, not in matplotlib's default math font
     "mathtext.fontset": "custom", "mathtext.rm": "sans", "mathtext.it": "sans:italic", "mathtext.bf": "sans:bold",
 })
-GENOMES = {  # identity colours, the same in Figures 1, 5 and S3
+GENOMES = {  # identity colours, the same in Figures 1, 4 and 6
     "CITMAJ": ("C. maxima", "pummelo", "#c9d94a"),
     "CITRE": ("C. reticulata", "mandarin", "#f08a1c"),
     "CITME": ("C. medica", "citron", "#f2cf1d"),
@@ -102,7 +102,7 @@ for yi, (_, _, sec) in zip(ypos, GROUPS):
     secs.setdefault(sec, []).append(yi)
 for sec, ys in secs.items():  # section header above its first bar, left of the plot
     ax.text(-112, min(ys) - 0.62, sec, ha="left", va="center", fontsize=7, color=BROWN, style="italic")
-ax.set_xlabel("Graph reads placed on each genome (%, mean of runs)")
+ax.set_xlabel("Proportion of assigned read pairs per genome (%)")
 handles = [Patch(facecolor=GENOMES[g][2], label=f"{g} ($\\it{{{GENOMES[g][0].replace(' ', '~')}}}$)") for g in GENOMES]
 ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=3, handlelength=1.0,
           columnspacing=1.2)

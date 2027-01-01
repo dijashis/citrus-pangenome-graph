@@ -1,8 +1,8 @@
-"""Per-run RNA-seq table (Supplementary Table S1) and assignment QC figure (Supplementary Figure S3).
+"""Per-run RNA-seq table (Supplementary Table S1) and mapping and assignment figure (Figure 4).
 
 Public RNA-seq runs only: the simulated runs that share genome_share.tsv are excluded.
 
-For each run: group, role, graph and linear mapping rates, read pairs assigned by rpvg (graph), featureCounts (linear) and Salmon (the two parental transcriptomes), and the share of
+For each run: group, role, graph and linear mapping rates, read pairs assigned by rpvg (graph), featureCounts (linear) and Salmon (reference-matched transcriptomes), and the share of
 assigned reads per genome. Optional --ena adds ENA metadata (sample title, organism, layout,
 instrument, library strategy) fetched from the ENA portal API.
 
@@ -51,6 +51,7 @@ plt.rcParams.update({
     "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6, "xtick.major.size": 2.5,
     "ytick.major.size": 2.5, "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
     "savefig.dpi": 600, "savefig.bbox": "tight", "savefig.pad_inches": 0.03, "pdf.fonttype": 42,
+    "mathtext.fontset": "custom", "mathtext.rm": "sans", "mathtext.it": "sans:italic", "mathtext.bf": "sans:bold",
 })
 GENOMES = {"CITMAJ": ("C. maxima", "#c9d94a"), "CITRE": ("C. reticulata", "#f08a1c"),
            "CITME": ("C. medica", "#f2cf1d"), "CITMI": ("C. micrantha", "#6f9a2c"),
@@ -218,18 +219,18 @@ axB.scatter(runs["linear_assigned_%"], y, s=10, color="#7a4a10", zorder=2)
 axB.scatter(runs["graph_assigned_%"], y, s=10, facecolor="white", edgecolor="#e07b16", lw=1.0, zorder=3)
 if runs["salmon_assigned_%"].notna().any():
     axB.scatter(runs["salmon_assigned_%"], y, s=9, marker="D", color="#9a8f7a", zorder=2,
-                label="Salmon on the two parental transcriptomes")
+                label="Salmon on reference-matched transcriptomes")
 axB.set_xlim(0, 100)
 axB.set_xticks([0, 50, 100])
 from matplotlib.lines import Line2D
 hand = [Line2D([], [], marker="o", ls="", color="#7a4a10", ms=4, label="Linear reference"),
         Line2D([], [], marker="o", ls="", mfc="white", mec="#e07b16", mew=1.0, ms=4, label="Pantranscriptome (graph)")]
 if runs["salmon_assigned_%"].notna().any():
-    hand.append(Line2D([], [], marker="D", ls="", color="#9a8f7a", ms=3.5, label="Salmon on the two parental transcriptomes (b only)"))
+    hand.append(Line2D([], [], marker="D", ls="", color="#9a8f7a", ms=3.5, label="Salmon on reference-matched transcriptomes (b only)"))
 fig.subplots_adjust(top=0.95)
 fig.legend(handles=hand, loc="upper left", bbox_to_anchor=(0.12, 0.035), ncol=3, handletextpad=0.2,
            columnspacing=1.0, frameon=False)
-axB.set_xlabel("Read pairs assigned to a gene (%)")
+axB.set_xlabel("Assigned read pairs (%)")
 left = np.zeros(n)
 for g, (sp, col) in GENOMES.items():
     v = runs[f"{g}_%"].fillna(0).values
@@ -237,9 +238,9 @@ for g, (sp, col) in GENOMES.items():
     left += v
 axC.set_xlim(0, 100)
 axC.set_xticks([0, 25, 50, 75, 100])
-axC.set_xlabel("Assigned reads per genome (%)")
+axC.set_xlabel("Assigned read pairs per genome (%)")
 axC.legend(handles=[Patch(facecolor=c, label=f"{g}") for g, (s, c) in GENOMES.items()], loc="lower left",
-           bbox_to_anchor=(0.0, 1.004), ncol=6, handlelength=0.9, handletextpad=0.3, columnspacing=0.6)
+           bbox_to_anchor=(-0.02, 0.997), ncol=6, handlelength=0.9, handletextpad=0.3, columnspacing=0.6)
 axA.set_yticks(y)
 axA.set_yticklabels(runs["run"], fontsize=5.5)
 axA.set_ylim(n - 0.5, -0.5)
@@ -251,12 +252,12 @@ for i, g in enumerate(runs["group_label"]):
             if i:
                 ax.axhline(i - 0.5, color="#8a7a5a", lw=0.5)
         j = i + (runs["group_label"] == g).sum() / 2 - 0.5
-        axC.text(101.5, j, g, va="center", fontsize=6.5, color="#3a2a10",
-                 style="normal")
+        axC.text(101.5, j, g.replace("C. australis", "$\\it{C.~australis}$"), va="center", fontsize=6.5, color="#3a2a10")
         prev = g
-for ax, l in zip((axA, axB, axC), "abc"):
-    ax.text(-0.02 if ax is not axA else -0.47, 1.004, l, transform=ax.transAxes, fontweight="bold", fontsize=8,
+for ax, l, t in zip((axA, axB, axC), "abc", ("Mapping", "Assignment", "Genome distribution")):
+    ax.text(-0.02 if ax is not axA else -0.47, 1.034, l, transform=ax.transAxes, fontweight="bold", fontsize=8,
             va="bottom", ha="right")
+    ax.text(0.5, 1.034, t, transform=ax.transAxes, fontsize=7.5, va="bottom", ha="center")
 fig.savefig(os.path.join(a.out, "rnaseq_qc.png"))
 print(tab[["group_label", "run", "input_pairs", "rpvg_total", "graph_mapped_%", "linear_mapped_%", "graph_assigned_%", "linear_assigned_%", "salmon_assigned_%", "salmon_libtype_subsample_%"]].to_string(index=False, float_format="%.1f"))
 print("written:", os.path.join(a.out, "rnaseq_runs_table.tsv"), os.path.join(a.out, "rnaseq_qc.png"))

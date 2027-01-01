@@ -100,7 +100,7 @@ seed, so its results can be reproduced exactly.
 | Tables 7 and 8, graph and linear columns | `results_wf/extra/simulation/accuracy/accuracy.tsv`, `results_wf/extra/sim_external/accuracy/accuracy_external.tsv` |
 | Tables 7 and 8, Salmon columns as published (--keepDuplicates) | `results_wf/extra/keepdup/accuracy/<group>/accuracy.tsv` (six transcriptomes), `results_wf/extra/keepdup/parents/accuracy/<group>/accuracy.tsv` (parental) |
 | Locus threshold 20 / 30 / 50 % | `results_wf/extra/threshold/threshold_summary.tsv` |
-| Loci higher on the linear reference, by copy class and number of genomes (Figure 4 text) | `scripts_paper/multicopy_test.py` (command below) |
+| Loci higher on the linear reference, by copy class and number of genomes (Figure 5 text) | `scripts_paper/multicopy_test.py` (command below) |
 | Copy-number classes of the reference genes (one copy, tandem, dispersed) | `results_wf/extra/copy_number_check.txt` |
 | Why CITMAJ has extra copies (protein length, split genes, dispersed copies) | `workflow/scripts/copy_number_detail.py` (command below) |
 | Transcripts in sequence removed by clipping (Methods: why the pantranscriptome is on the FULL graph) | `scripts_paper/clipped_transcripts.py` (command below); `results_wf/graph/qc/clipped_transcripts.tsv` |
@@ -108,10 +108,12 @@ seed, so its results can be reproduced exactly.
 | Table S1 (runs) | `scripts_paper/make_rnaseq_qc.py` |
 | Table S2 (Salmon on parental transcriptomes) | `results_wf/extra/keepdup/parents/salmon_vs_linear.tsv` |
 | All figures (PNG at 600 dpi and vector PDF, in `results_wf/figures_paper/`) | `scripts_paper/run_figures.sh` (command below) |
-| Figures 1, 2, 3, S1 and S2 | `scripts_paper/make_paper_figures.py`, from `gene_classes.py` and `go_enrichment.py` for 3, S1 and S2 |
-| Figure 4 (graph vs linear) | `scripts_paper/make_figure_scatter.py` |
-| Figure 5 (reads per genome) | `scripts_paper/make_graph_figures.py` |
-| Supplementary Figure S3 (assignment per run) | `scripts_paper/make_rnaseq_qc.py` |
+| Figures 1, 2 and 3 (workflow, graph, gene classes) | `scripts_paper/make_paper_figures.py`, from `gene_classes.py` for 3 |
+| Figure 4 (mapping and assignment per run) | `scripts_paper/make_rnaseq_qc.py` |
+| Figure 5 (graph vs linear) | `scripts_paper/make_figure_scatter.py` |
+| Figure 6 (reads per genome) | `scripts_paper/make_graph_figures.py` |
+| Figure 7 (accuracy on the two simulated hybrids) | `scripts_paper/make_figure_simulations.py`, from the accuracy tables above |
+| GO terms enriched in each gene class (`go_enriched_summary.tsv`, no figure) | `scripts_paper/go_enrichment.py` |
 
 Figures, from the folder that holds `results_wf/` (fonts: Liberation Sans, in `scripts_paper/fonts/`
 under the SIL Open Font License):

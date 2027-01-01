@@ -101,7 +101,7 @@ from. The honest test of the index change is the second simulation, where it is 
   `workflow/keepdup_parents.smk`. Every reference of Tables 7, 8 and S2 therefore holds all 163,438
   transcripts, as the graph does. The published tables are those of
   `results_wf/extra/keepdup/parents`. The parental Salmon column of Supplementary Table S1 and
-  Supplementary Figure S3 is the one exception and stays on the default index; percent_mapped
+  Figure 4 (formerly Supplementary Figure S3) is the one exception and stays on the default index; percent_mapped
   differs there by at most 0.0002 point over the 45 runs.
 
 ## Open
@@ -118,7 +118,20 @@ from. The honest test of the index change is the second simulation, where it is 
 ## Figures redrawn, January 2027
 
 The figures of the paper are now drawn by one command, `scripts_paper/run_figures.sh`, as PNG (600 dpi)
-and vector PDF. Figures 1, 2, 3, S1 and S2 come from `make_paper_figures.py`, which replaces
-`make_figures.py`, `make_figure_fruit.py`, `make_figure_workflow.py` and `assemble_figure1.py`. In Figure 4
+and vector PDF. Figures 1, 2 and 3 come from `make_paper_figures.py`, which replaces
+`make_figures.py`, `make_figure_fruit.py`, `make_figure_workflow.py` and `assemble_figure1.py`. In Figure 5
 the loci are drawn in random order (fixed seed) instead of one class over the other. No value changed: the
 loci, correlations and percentages printed by the scripts are those of the previous figures.
+
+Second revision, same month:
+
+- The paper has seven figures and no supplementary figure. Supplementary Figure S3 is now Figure 4, the
+  former Figures 4 and 5 are Figures 5 and 6, and Figure 7 is new: accuracy on the two simulated hybrids
+  (`make_figure_simulations.py`, which reads the accuracy tables behind Tables 7 and 8).
+- The two GO figures (S1 and S2) were removed with their code. The analysis is unchanged:
+  `go_enrichment.py` still writes `go_enriched_summary.tsv`.
+- Figure 5: the dashed lines are the limits of the 2-fold criterion of `compare.py`, pseudocount included,
+  instead of an exact 2-fold ratio, and the copy-number classes are named as they are computed (at most
+  one copy per genome, multiple copies in at least one genome).
+- Figure 1: the simulated reads go through the same quantification step as the public ones. Labels were
+  made more precise in Figures 2, 3, 4 and 6. No value changed.
